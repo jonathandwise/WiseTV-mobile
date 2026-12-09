@@ -9,6 +9,11 @@ plugins {
 // the build workflow releases every version that doesn't have a GitHub release yet.
 val appVersion = "1.0.1"
 
+ksp {
+    // Room writes each database version's layout here; the files are committed so migrations can be checked.
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 val versionParts = appVersion.split(".").map { it.toInt() }
 val keystorePath: String? = System.getenv("KEYSTORE_PATH")?.takeIf { file(it).exists() }
 

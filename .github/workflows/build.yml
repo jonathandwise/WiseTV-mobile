@@ -78,6 +78,20 @@ jobs:
           } > out/build-info.txt
           cat out/build-info.txt
 
+      - name: Database schema is committed
+        run: |
+          if [ ! -d app/schemas ] || [ -n "$(git status --porcelain -- app/schemas)" ]; then
+            git status --porcelain -- app/schemas || true
+            # Offer the generated files on the "schema" branch so they can be committed.
+            if [ -d app/schemas ]; then
+              tmp=$(mktemp -d); cp -r app/schemas "$tmp/"
+              (cd "$tmp" && git init -q -b schema && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -qm "Generated schema for ${{ github.sha }}" \
+                && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" schema)
+            fi
+            echo "::error::The database layout is new or changed: commit the files in app/schemas (from the 'schema' branch), with a Migration for any new version."
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: WiseTV-mobile-apk

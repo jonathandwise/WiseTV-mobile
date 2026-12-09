@@ -32,7 +32,7 @@ class EpgImporter(
         } else {
             addAll(pl.m3uEpgUrl)
         }
-        return urls.distinct()
+        return trimSources(urls.distinct())
     }
 
     /**
@@ -149,6 +149,17 @@ class EpgImporter(
     }
 
     companion object {
+        /**
+         * epgshare01's "ALL_SOURCES" file already contains every one of its per-country files, so when a
+         * playlist lists both (Free-TV lists about 100), only the combined one is downloaded.
+         */
+        fun trimSources(urls: List<String>): List<String> {
+            fun isShare(u: String) = u.contains("epgshare01.online/", ignoreCase = true)
+            val all = urls.filter { isShare(it) && it.contains("ALL_SOURCES", ignoreCase = true) }
+            if (all.isEmpty()) return urls
+            return urls.filter { !isShare(it) || it in all }
+        }
+
         const val HOUR = 3_600_000L
         const val DAY = 24 * HOUR
 

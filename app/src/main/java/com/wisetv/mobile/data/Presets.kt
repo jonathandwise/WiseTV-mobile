@@ -6,6 +6,7 @@ object Presets {
 
     val all = listOf(
         Preset("iptv-org", "IPTV-org (worldwide)", "https://iptv-org.github.io/iptv/index.m3u", "Thousands of free public channels from around the world. Large: takes a while to load."),
+        Preset("free-tv", "Free-TV (worldwide)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8", "About 2,200 free-to-air channels from around the world, grouped by country. The TV guide is large: the first load takes a while."),
         Preset("samsung", "Samsung TV Plus", "https://apsattv.com/ssungusa.m3u", "Free channels from Samsung TV Plus (US)"),
         Preset("xumo", "XUMO", "https://www.apsattv.com/xumo.m3u", "Free channels from XUMO Play"),
         Preset("localnow", "Local Now", "https://www.apsattv.com/localnow.m3u", "Local news, weather and free channels"),
