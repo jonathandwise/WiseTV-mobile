@@ -1,0 +1,74 @@
+# WiseTV features on each device
+
+WiseTV is one app in three forms: **Fire TV** (`jonathandwise/wisetv`, remote control), **Windows**
+(`jonathandwise/WiseTV-PC`, mouse and keyboard) and **Phone** (`jonathandwise/WiseTV-mobile`, touch).
+This file is identical in all three repos. Update it in all three whenever a feature or fix lands.
+
+✓ = has it · — = missing (could be added) · n/a = doesn't apply, or left out on purpose (reason in the note)
+
+Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0).
+
+## Playlists
+
+| Feature | Fire TV | Windows | Phone | Notes |
+|---|---|---|---|---|
+| Xtream Codes login and M3U links | ✓ | ✓ | ✓ | |
+| Forgiving Xtream address (tries http/https swapped and the bare server name), clear "can't reach" messages | ✓ | ✓ | ✓ | Message wording differs per device (Fire TV / PC network tips, phone Private DNS tip) |
+| Add a playlist from a phone (address + QR code on screen) | ✓ | n/a | n/a | Typing on a TV is the problem it solves |
+| Free channel playlists (14, incl. Free-TV) | ✓ | ✓ | ✓ | Same list in `Presets.kt` / `presets.js` |
+| Switch between playlists | ✓ | ✓ | ✓ | |
+| Switching playlists stops the old playlist's channel | ✓ | — | — | Decided 2026-12-08: leave Windows and Phone as they are for now |
+| Connection limit: says when another app or device is using the provider's connection | ✓ | ✓ | ✓ | |
+
+## TV guide
+
+| Feature | Fire TV | Windows | Phone | Notes |
+|---|---|---|---|---|
+| TV guide with live preview | ✓ | ✓ | ✓ | Phone also has a simple channel list |
+| Episode numbers readable ("S1 E5", not dd_progid codes) | ✓ | ✓ | ✓ | |
+| Playlists with no guide link don't reload on every start | ✓ | ✓ | ✓ | |
+| Only the combined epgshare01 guide is downloaded when a playlist lists its parts too | ✓ | ✓ | ✓ | |
+| "Find a group" box over long group lists | n/a | ✓ | — | Awkward with a remote. Phone: decided 2026-12-08, not now |
+| Favorites | ✓ | ✓ | ✓ | |
+
+## Recording
+
+| Feature | Fire TV | Windows | Phone | Notes |
+|---|---|---|---|---|
+| Record programs, timed recordings, series rules | ✓ | ✓ | n/a | No recording on the phone (Jonathan's choice for the first version) |
+| Watch the channel being recorded through the recorder | ✓ | ✓ | n/a | |
+
+## Playing video
+
+| Feature | Fire TV | Windows | Phone | Notes |
+|---|---|---|---|---|
+| Frozen-picture detection, tries other decoding automatically (only while actually playing) | ✓ | n/a | ✓ | Windows plays through mpv, which doesn't have this problem |
+| Software video decoder when the hardware decoder keeps failing | ✓ | n/a | ✓ | mpv |
+| FFmpeg audio decoders (DTS, TrueHD, AC3/E-AC3 the device can't decode) | ✓ | n/a | ✓ | mpv decodes everything |
+| Stream info page (codecs, decoders, dropped frames, picture-fix switches) | ✓ | ✓ | ✓ | Picture-fix switches: Fire TV and Phone only |
+| Dolby passthrough setting | ✓ | n/a | n/a | For TVs/soundbars |
+| Skip in movies and episodes | ✓ | ✓ | ✓ | Fire TV: Left/Right (hold to speed up). Windows: ±10 s / ±30 s buttons, Shift+arrows. Phone: ±10 s buttons, double-tap |
+| Next-episode autoplay, through the normal play path (recording-in-use message) | ✓ | ✓ | ✓ | Phone has no recording, so only the Plex part applies |
+| Plex next episode looked up afresh (subtitles, current server address) | ✓ | ✓ | ✓ | Phone: when casting, CastManager does it |
+| Chromecast | n/a | n/a | ✓ | |
+| Background audio | n/a | n/a | ✓ | |
+
+## Movies, series, search and Plex
+
+| Feature | Fire TV | Windows | Phone | Notes |
+|---|---|---|---|---|
+| Provider movies and series with resume | ✓ | ✓ | ✓ | |
+| Plex libraries mixed into Movies/Series, every server on the account | ✓ | ✓ | ✓ | |
+| Plex plays Dolby/DTS files directly instead of converting | ✓ | ✓ | ✓ | Phone: not when casting (the Chromecast receiver can't) |
+| Plex show page updates after an episode is finished | ✓ | ✓ | ✓ | Windows reloads the page when you come back to it |
+| Search: device results at once, Plex after (12 s limit) | ✓ | ✓ | ✓ | |
+| Recent searches | ✓ | ✓ | ✓ | |
+| Channel options and favorites from search results | ✓ | ✓ | ✓ | |
+
+## Updates, data and wording
+
+| Feature | Fire TV | Windows | Phone | Notes |
+|---|---|---|---|---|
+| Updates itself from GitHub | ✓ | ✓ | ✓ | Fire TV: `wisetv-releases`. Windows / Phone: their own repo's releases |
+| Updates never erase playlists, favorites or progress | ✓ | ✓ | ✓ | Android: Room schema committed, no destructive fallback. Windows: tables are only ever added to (`CREATE TABLE IF NOT EXISTS`) |
+| American English ("program", "canceled") | ✓ | ✓ | ✓ | |
