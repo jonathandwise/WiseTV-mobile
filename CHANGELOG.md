@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0
+- Your playlists, favorites and watch progress are now kept safe through future updates (before, an update that changed how WiseTV stores data could have erased them).
+- Movies and shows with DTS, TrueHD or Dolby sound now play with sound on phones that can't decode it themselves. Plex sends those files as they are instead of converting them.
+- New Stream info page in the player options: video and audio format, decoders, dropped frames, and switches to try if the picture freezes.
+- Search shows channels, the TV guide, movies and series straight away; Plex results follow (and give up after 12 seconds if a server doesn't answer).
+- Plex: the next episode now starts with its subtitles, and a show's page updates its checkmarks, watched count and Continue button when you finish an episode.
+- The frozen-picture fix no longer kicks in by mistake when a call or another app pauses the sound.
+- TV guide: episode numbers show as "S1 E5" instead of the guide's internal codes.
+- Playlists with no TV guide link no longer reload every time the app opens.
+- New free playlist: Free-TV (worldwide), about 2,200 free-to-air channels. Playlists that list a combined guide and its per-country parts download only the combined one.
+- American spellings ("program").
+
 ## 1.0.1
 - Adding an Xtream playlist is more forgiving: if the address doesn't work as typed, WiseTV also tries it with http/https swapped and without anything after the server name.
 - Long server addresses and M3U links now wrap onto several lines, so you can see and edit the whole link, and there's a button to clear the field.

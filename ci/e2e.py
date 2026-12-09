@@ -270,6 +270,14 @@ def run():
     check("player options open", opened)
     shot("player-options")
     if opened:
+        m = mark()
+        if tap("Stream info", timeout=4, scroll=True):
+            check("Stream info opens", wait_log(r"stream info shown", 8, m))
+            time.sleep(2)
+            check("Stream info shows the video decoder", find("Decoder", timeout=4) is not None)
+            shot("stream-info")
+        else:
+            check("Stream info is in the player options", False)
         key(BACK)
     check("video decoder is logged", any("video decoder" in l for l in app_log()))
 
@@ -348,7 +356,7 @@ def run():
     m = mark()
     tap("Search", where=lambda nd: nd["y"] > h * 0.85)
     check("Search opens", wait_log(r"screen Main\(section=SEARCH\)", 15, m))
-    tap("Channels, programmes, movies, series", exact=False)
+    tap("Channels, programs, movies, series", exact=False)
     sh("adb shell input text 'test'")
     time.sleep(3)
     key(BACK)

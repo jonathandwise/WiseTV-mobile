@@ -7,7 +7,7 @@ plugins {
 
 // The version to release. Bump it (and add a CHANGELOG.md section) to publish an update:
 // the build workflow releases every version that doesn't have a GitHub release yet.
-val appVersion = "1.0.1"
+val appVersion = "1.1.0"
 
 ksp {
     // Room writes each database version's layout here; the files are committed so migrations can be checked.
