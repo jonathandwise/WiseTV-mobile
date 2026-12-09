@@ -80,8 +80,13 @@ class XmltvParser(private val xpp: XmlPullParser) {
                         val system = xpp.getAttributeValue(null, "system")
                         val t = readText()
                         if (t.isNotEmpty()) {
-                            if (system == "xmltv_ns") episodeNs = t
-                            else if (system == "onscreen" || episodeOnScreen == null) episodeOnScreen = t
+                            when (system?.lowercase()) {
+                                "xmltv_ns" -> episodeNs = t
+                                "onscreen" -> episodeOnScreen = t
+                                // Readable forms some guides use; "onscreen" still wins if it comes later.
+                                null, "", "common", "sxxexx" -> if (episodeOnScreen == null) episodeOnScreen = t
+                                // Anything else (dd_progid, thetvdb.com, imdb.com...) is an internal id, not for people.
+                            }
                         }
                     }
                     "icon" -> if (icon == null) icon = xpp.getAttributeValue(null, "src")

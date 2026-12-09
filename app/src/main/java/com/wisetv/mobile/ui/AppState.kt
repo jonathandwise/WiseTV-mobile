@@ -84,6 +84,7 @@ class AppState(val g: AppGraph, val scope: CoroutineScope) {
 
     init {
         g.playback.channelList = { guide.channels }
+        g.playback.refreshPlex = { item -> plexPlayable(g.plex.metadata(item.plexServer!!, item.plexKey!!)) }
     }
 
     fun setActivePlaylist(id: Long) {

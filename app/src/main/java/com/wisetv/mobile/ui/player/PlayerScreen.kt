@@ -47,6 +47,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -118,7 +119,7 @@ fun PlayerScreen(app: AppState) {
     }
 }
 
-private enum class Sheet { MAIN, AUDIO, SUBTITLES, SIZE, SPEED }
+private enum class Sheet { MAIN, AUDIO, SUBTITLES, SIZE, SPEED, INFO }
 
 @Composable
 private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
@@ -449,7 +450,7 @@ private fun LiveInfo(app: AppState, ch: ChannelEntity, onChannels: () -> Unit, o
     val next = list.firstOrNull { it.start >= (cur?.stop ?: now) }
     Row(verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
-            Text(cur?.title ?: "No programme information", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(cur?.title ?: "No program information", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (cur != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                     Text(Fmt.range(cur.start, cur.stop), fontSize = 12.sp, color = Color.White.copy(alpha = 0.75f))
@@ -496,6 +497,7 @@ private fun OptionsSheet(
                     add(Choice("Subtitles", subtitle = pm.trackOptions(C.TRACK_TYPE_TEXT).firstOrNull { it.selected }?.label ?: "Off") { onSheet(Sheet.SUBTITLES) })
                     add(Choice("Picture size", subtitle = RESIZE_MODES.firstOrNull { it.first == resize }?.second ?: "Fit") { onSheet(Sheet.SIZE) })
                     if (isVod) add(Choice("Playback speed", subtitle = "${pm.speed}×") { onSheet(Sheet.SPEED) })
+                    add(Choice("Stream info", subtitle = "Codecs, decoders, dropped frames") { onSheet(Sheet.INFO) })
                 }
                 if (casting) add(Choice("Stop casting", subtitle = "Carry on watching on the phone") { app.g.cast.disconnect() })
             },
@@ -527,5 +529,70 @@ private fun OptionsSheet(
             SPEEDS.map { sp -> Choice(if (sp == 1f) "Normal" else "$sp×", selected = pm.speed == sp) { pm.speed = sp } },
             onDismiss = close,
         )
+        Sheet.INFO -> {
+            LaunchedEffect(Unit) { L.i("stream info shown") }
+            val fix = pm.activeFix
+            ChoiceSheet(
+                "Stream info",
+                listOf(
+                    // Picking one restarts the stream with it; the sheet opens again to show the result.
+                    Choice("Video decoder", subtitle = if (fix and PlaybackManager.FIX_SOFTWARE != 0) "Software" else "Hardware") {
+                        pm.setFix(fix xor PlaybackManager.FIX_SOFTWARE); onSheet(Sheet.INFO)
+                    },
+                    Choice("Stream reading", subtitle = if (fix and PlaybackManager.FIX_READING != 0) "Alternative" else "Standard") {
+                        pm.setFix(fix xor PlaybackManager.FIX_READING); onSheet(Sheet.INFO)
+                    },
+                ),
+                onDismiss = close,
+                header = {
+                    val lines by produceState(streamInfo(pm)) {
+                        while (true) {
+                            delay(1_000)
+                            value = streamInfo(pm)
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    lines.forEach { (k, v) ->
+                        Row(Modifier.padding(horizontal = 20.dp, vertical = 1.dp)) {
+                            Text(k, fontSize = 13.sp, color = Pal.Muted, modifier = Modifier.width(104.dp))
+                            Text(v, fontSize = 13.sp, color = Pal.Text)
+                        }
+                    }
+                    Text("If the picture freezes, try:", fontSize = 13.sp, color = Pal.Muted, modifier = Modifier.padding(start = 20.dp, top = 10.dp))
+                },
+            )
+        }
     }
+}
+
+/** What's playing and how: codecs, size, decoders, and how many frames were shown or skipped. */
+private fun streamInfo(pm: PlaybackManager): List<Pair<String, String>> {
+    val p = pm.player
+    val v = p.videoFormat
+    val a = p.audioFormat
+    val vc = p.videoDecoderCounters
+    fun mime(m: String?) = m?.substringAfter('/')?.uppercase() ?: "?"
+    return listOfNotNull(
+        "Video" to (v?.let { f ->
+            listOfNotNull(
+                mime(f.sampleMimeType),
+                if (f.width > 0) "${f.width}\u00D7${f.height}" else null,
+                if (f.frameRate > 0) "%.0f fps".format(f.frameRate) else null,
+                if (f.bitrate > 0) "%.1f Mbps".format(f.bitrate / 1e6) else null,
+            ).joinToString("  \u00B7  ")
+        } ?: "none"),
+        "Decoder" to (pm.videoDecoderName ?: "?"),
+        "Frames" to (vc?.let { "${it.renderedOutputBufferCount} shown, ${it.droppedBufferCount} dropped, ${it.queuedInputBufferCount} sent" } ?: "?"),
+        "Audio" to (a?.let { f ->
+            listOfNotNull(
+                mime(f.sampleMimeType),
+                if (f.channelCount > 0) "${f.channelCount} ch" else null,
+            ).joinToString("  \u00B7  ")
+        } ?: p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+            .flatMap { grp -> (0 until grp.length).map { grp.getTrackFormat(it) } }
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString { mime(it.sampleMimeType) + " (can't be played)" } ?: "none"),
+        "Audio decoder" to (pm.audioDecoderName ?: if (a != null && pm.passthroughEnabled) "passthrough" else "\u2014"),
+        "On screen" to "${p.videoSize.width}\u00D7${p.videoSize.height}",
+    )
 }

@@ -166,6 +166,38 @@ class XmltvParserTest {
 }
 
 
+class GuideFixesTest {
+    @Test fun internalEpisodeIdsAreNotShown() {
+        val doc = """<tv>
+          <programme start="20261025140000 +0000" stop="20261025150000 +0000" channel="a">
+            <title>Show</title>
+            <episode-num system="dd_progid">EP01234567.0001</episode-num>
+            <episode-num system="xmltv_ns">0.4.0/1</episode-num>
+          </programme>
+          <programme start="20261025150000 +0000" stop="20261025160000 +0000" channel="a">
+            <title>Show</title>
+            <episode-num system="dd_progid">EP01234567.0002</episode-num>
+            <episode-num system="onscreen">S01E06</episode-num>
+          </programme>
+        </tv>"""
+        val progs = ArrayList<XmltvParser.Programme>()
+        XmltvParser(KXmlParser()).parse(doc.byteInputStream(), object : XmltvParser.Sink {
+            override fun onChannel(id: String, names: List<String>) {}
+            override fun onProgramme(p: XmltvParser.Programme) { progs += p }
+        })
+        assertEquals("S1 E5", progs[0].episode)
+        assertEquals("S01E06", progs[1].episode)
+    }
+
+    @Test fun guideSourcesKeepOnlyCombinedEpgshare() {
+        val all = "https://epgshare01.online/epgshare01/epg_ripper_ALL_SOURCES1.xml.gz"
+        val us = "https://epgshare01.online/epgshare01/epg_ripper_US1.xml.gz"
+        val other = "http://epg.example/guide.xml"
+        assertEquals(listOf(all, other), EpgImporter.trimSources(listOf(us, all, other)))
+        assertEquals(listOf(us, other), EpgImporter.trimSources(listOf(us, other)))
+    }
+}
+
 class CodecsTest {
     private fun media(container: String, v: String, a: String) = Plex.Media(container, v, a, 3000, 720, "/library/parts/1/f")
 
@@ -175,10 +207,20 @@ class CodecsTest {
     }
 
     @Test fun unsupportedPartsNeedTheServer() {
-        // No device decoders exist in unit tests, so DTS / HEVC count as unsupported here.
-        assertTrue(!Codecs.canDirectPlay(media("mkv", "h264", "dca")))
+        // No device decoders exist in unit tests, so device-dependent video (HEVC) counts as unsupported here.
+        // DTS/TrueHD/E-AC3: WiseTV's own FFmpeg decoders play them, so no server conversion.
+        assertTrue(Codecs.canDirectPlay(media("mkv", "h264", "dca")))
+        assertTrue(Codecs.canDirectPlay(media("mkv", "h264", "truehd")))
+        assertTrue(Codecs.canDirectPlay(media("mp4", "h264", "eac3")))
         assertTrue(!Codecs.canDirectPlay(media("avi", "h264", "aac")))
         assertTrue(!Codecs.canDirectPlay(media("mp4", "mpeg4", "aac")))
+    }
+
+    @Test fun castNeedsTheServerForDolbyAndDts() {
+        // The Chromecast receiver has no FFmpeg: those still go through the server.
+        assertTrue(!Codecs.castCanPlay(media("mp4", "h264", "eac3")))
+        assertTrue(!Codecs.castCanPlay(media("mkv", "h264", "aac")))
+        assertTrue(Codecs.castCanPlay(media("mp4", "h264", "aac")))
     }
 }
 
@@ -205,9 +247,9 @@ class CastTest {
 class PresetsTest {
     @Test fun sameListAsWindows() {
         val p = com.wisetv.mobile.data.Presets.all
-        assertEquals(13, p.size)
+        assertEquals(14, p.size)
         assertEquals(p.size, p.map { it.id }.toSet().size)
-        assertTrue(p.all { it.url.startsWith("https://") && it.url.endsWith(".m3u") })
+        assertTrue(p.all { it.url.startsWith("https://") && (it.url.endsWith(".m3u") || it.url.endsWith(".m3u8")) })
     }
 }
 

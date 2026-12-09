@@ -27,6 +27,8 @@ android {
         targetSdk = 34
         versionCode = versionParts[0] * 10_000 + versionParts[1] * 100 + versionParts[2]
         versionName = appVersion
+        // Phones are ARM; x86_64 is for the test emulator. Keeps the FFmpeg libraries' size down.
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64") }
     }
 
     signingConfigs {
@@ -104,6 +106,8 @@ dependencies {
     implementation("androidx.media3:media3-datasource-okhttp:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
+    // NextLib 0.8.4 is built against Media3 1.5.1.
+    implementation("com.github.anilbeesetti.nextlib:nextlib-media3ext:0.8.4")
 
     // Chromecast
     implementation("com.google.android.gms:play-services-cast-framework:21.5.0")

@@ -59,7 +59,10 @@ import com.wisetv.mobile.ui.ProgramMenu
 import com.wisetv.mobile.ui.Screen
 import com.wisetv.mobile.ui.SectionHeader
 import com.wisetv.mobile.ui.Spinner
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 
 private data class Results(
     val channels: List<ChannelEntity>,
@@ -88,11 +91,13 @@ fun SearchScreen(app: AppState) {
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<Results?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var plexPending by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(readHistory(g.settings)) }
     val focus = LocalFocusManager.current
 
     LaunchedEffect(query, pid) {
         val q = query.trim()
+        plexPending = false
         if (q.length < 2) {
             results = null
             return@LaunchedEffect
@@ -107,9 +112,23 @@ fun SearchScreen(app: AppState) {
         val progs = g.db.programs().search(pid, gen, q, now).mapNotNull { p ->
             g.db.channels().firstByEpg(pid, p.epgKey)?.let { p to it }
         }
-        val plexHits = if (g.plex.hasServer) runCatching { g.plex.search(q) }.getOrDefault(emptyList()) else emptyList()
-        results = Results(chans, progs, g.db.vod().search(pid, vodGen, q), g.db.series().search(pid, vodGen, q), plexHits)
+        // Show what's on this phone straight away; Plex servers (a friend's may be offline) come after.
+        val local = Results(chans, progs, g.db.vod().search(pid, vodGen, q), g.db.series().search(pid, vodGen, q))
+        results = local
         busy = false
+        if (g.plex.hasServer) {
+            plexPending = true
+            val hits = try {
+                withTimeoutOrNull(12_000) { g.plex.search(q) } ?: emptyList()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+            ensureActive()
+            results = local.copy(plex = hits)
+            plexPending = false
+        }
     }
 
     fun saveQuery(text: String) {
@@ -126,13 +145,14 @@ fun SearchScreen(app: AppState) {
             if (r.plex.isNotEmpty()) { add(Item.Header("Plex")); r.plex.forEach { add(Item.PlexHit(it)) } }
         }
     }
+    val shownRows = if (plexPending) rows + Item.Header("Searching Plex\u2026") else rows
 
     Column(Modifier.fillMaxSize()) {
         Text("Search", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Pal.Text, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Channels, programmes, movies, series") },
+            placeholder = { Text("Channels, programs, movies, series") },
             leadingIcon = { Icon(Icons.Filled.Search, null, tint = Pal.Muted) },
             trailingIcon = {
                 if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Clear", tint = Pal.Muted) }
@@ -171,9 +191,9 @@ fun SearchScreen(app: AppState) {
             }
             query.trim().length < 2 -> CenterMessage("Search everything", "Type at least two letters.")
             results == null -> Spinner(Modifier.padding(32.dp).align(Alignment.CenterHorizontally))
-            results?.isEmpty == true -> CenterMessage("Nothing found for “${query.trim()}”")
+            results?.isEmpty == true -> CenterMessage(if (plexPending) "Searching Plex\u2026" else "Nothing found for “${query.trim()}”")
             else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(rows) { row ->
+                items(shownRows) { row ->
                     when (row) {
                         is Item.Header -> SectionHeader(row.text)
                         is Item.Ch -> ResultRow(

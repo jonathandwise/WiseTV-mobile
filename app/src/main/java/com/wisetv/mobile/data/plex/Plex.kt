@@ -2,6 +2,9 @@ package com.wisetv.mobile.data.plex
 
 import android.media.MediaCodecList
 import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -199,6 +202,15 @@ class Plex(private val http: Http, private val s: Settings) {
     val recentOffsets = ConcurrentHashMap<String, Long>()
 
     fun offsetOf(item: Item): Long = recentOffsets[item.uid] ?: item.viewOffsetMs
+
+    /** Titles finished in this session: the server can take a moment to record it. */
+    private val recentWatched: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Bumped whenever something is watched or its spot changes, so open Plex screens reload. */
+    var changes by mutableIntStateOf(0)
+        private set
+
+    fun isWatched(item: Item): Boolean = item.watched || item.uid in recentWatched
 
     // ------------------------------------------------------------------ plumbing
 
@@ -540,7 +552,9 @@ class Plex(private val http: Http, private val s: Settings) {
 
     /** Tells the server where playback is, so other Plex apps resume from the same spot. */
     suspend fun timeline(serverId: String, ratingKey: String, state: String, positionMs: Long, durationMs: Long, session: String?) {
-        recentOffsets["$serverId:$ratingKey"] = if (positionMs >= durationMs * 0.95) 0L else positionMs
+        val finished = durationMs > 0 && positionMs >= durationMs * 0.95
+        recentOffsets["$serverId:$ratingKey"] = if (finished) 0L else positionMs
+        if (finished && recentWatched.add("$serverId:$ratingKey")) changes++
         runCatching {
             onServer(serverId) { base, tok ->
                 send(
@@ -555,6 +569,8 @@ class Plex(private val http: Http, private val s: Settings) {
 
     suspend fun markWatched(serverId: String, ratingKey: String) {
         recentOffsets["$serverId:$ratingKey"] = 0L
+        recentWatched.add("$serverId:$ratingKey")
+        changes++
         runCatching {
             onServer(serverId) { base, tok -> send("GET", "$base/:/scrobble?key=$ratingKey&identifier=com.plexapp.plugins.library", tok) }
         }
@@ -643,7 +659,11 @@ class Plex(private val http: Http, private val s: Settings) {
     }
 }
 
-/** What this phone can play without help. Checked against the device's actual decoders. */
+/**
+ * What WiseTV can play on this phone without the server converting it. Video is checked against the
+ * device's actual decoders; audio WiseTV can always decode itself (its FFmpeg decoders cover what the
+ * phone lacks). Casting has its own check, [castCanPlay].
+ */
 object Codecs {
     private val decoders: Set<String> by lazy {
         runCatching {
@@ -669,11 +689,9 @@ object Codecs {
 
     fun audio(codec: String?): Boolean = when (codec) {
         null -> true
-        "aac", "mp3", "flac", "opus", "vorbis", "pcm" -> true
-        "ac3" -> has("audio/ac3")
-        "eac3" -> has("audio/eac3")
-        "truehd" -> has("audio/true-hd")
-        "dca", "dts" -> has("audio/vnd.dts")
+        "aac", "mp3", "mp2", "flac", "alac", "opus", "vorbis", "pcm" -> true
+        // Played by the phone's own decoder when it has one, otherwise by WiseTV's FFmpeg decoder.
+        "ac3", "eac3", "truehd", "dca", "dts", "dts-hd" -> true
         else -> false
     }
 

@@ -41,7 +41,12 @@ class EpgImporter(
      */
     suspend fun import(pl: PlaylistEntity, progress: (String) -> Unit): Int = withContext(Dispatchers.IO) {
         val urls = urlsFor(pl)
-        if (urls.isEmpty()) return@withContext 0
+        if (urls.isEmpty()) {
+            // Nothing to fetch: still count it as checked, or the playlist looks stale forever and gets
+            // reloaded on every launch (painful for big free lists like IPTV-org).
+            db.playlists().setEpgGen(pl.id, pl.epgGen, System.currentTimeMillis())
+            return@withContext 0
+        }
 
         val channels = db.channels().visibleOnce(pl.id)
         val wanted = HashSet<String>()
@@ -114,7 +119,7 @@ class EpgImporter(
                                     db.programs().insertAllBlocking(batch)
                                     count += batch.size
                                     batch.clear()
-                                    if (count % 25_000 == 0) progress("Loading TV guide… ${count / 1000}k programmes")
+                                    if (count % 25_000 == 0) progress("Loading TV guide… ${count / 1000}k programs")
                                 }
                             }
                         },

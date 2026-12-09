@@ -240,7 +240,7 @@ private fun GuideRow(
                     ) {
                         Column {
                             Text(ch.name, fontSize = 14.sp, color = Pal.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (ch.epgId.isEmpty()) "No guide for this channel" else "No programme information", fontSize = 11.sp, color = Pal.Muted, maxLines = 1)
+                            Text(if (ch.epgId.isEmpty()) "No guide for this channel" else "No program information", fontSize = 11.sp, color = Pal.Muted, maxLines = 1)
                         }
                     }
                 } else {

@@ -99,7 +99,7 @@ fun PlexMovieScreen(app: AppState, serverId: String, ratingKey: String) {
     ) {
         item {
             Column {
-                if (!movie.watched) ResumeBar(offset, movie.durationMs)
+                if (!plex.isWatched(movie)) ResumeBar(offset, movie.durationMs)
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (offset > 60_000) {
                         PlayButton("Resume", { app.playPlex(listOf(movie), 0, resume = true) })
@@ -107,7 +107,7 @@ fun PlexMovieScreen(app: AppState, serverId: String, ratingKey: String) {
                     } else {
                         PlayButton("Play", { app.playPlex(listOf(movie), 0, resume = false) })
                     }
-                    if (!movie.watched) {
+                    if (!plex.isWatched(movie)) {
                         SecondaryButton("Watched", {
                             app.scope.launch {
                                 plex.markWatched(serverId, movie.ratingKey)
@@ -134,7 +134,8 @@ fun PlexMovieScreen(app: AppState, serverId: String, ratingKey: String) {
 @Composable
 fun PlexShowScreen(app: AppState, serverId: String, ratingKey: String) {
     val plex = app.g.plex
-    val load = rememberLoad(serverId, ratingKey) { plex.metadata(serverId, ratingKey) to plex.episodes(serverId, ratingKey) }
+    // Reloads when an episode is finished or its spot changes, so "Continue" and the ticks stay current.
+    val load = rememberLoad(serverId, ratingKey, plex.changes) { plex.metadata(serverId, ratingKey) to plex.episodes(serverId, ratingKey) }
     val (show, episodes) = when (load) {
         Load.Loading -> { CenterMessage("Loading…"); return }
         is Load.Err -> { CenterMessage("Couldn't load this from Plex", load.message); return }
@@ -142,11 +143,11 @@ fun PlexShowScreen(app: AppState, serverId: String, ratingKey: String) {
     }
     val seasons = episodes.mapNotNull { it.parentIndex }.distinct().sorted()
     // "Continue" = an episode in progress, else the first unwatched one after the last watched.
-    val continueIndex = remember(episodes) {
-        val inProgress = episodes.indexOfFirst { it.offset(app) > 60_000 && !it.watched }
+    val continueIndex = remember(episodes, plex.changes) {
+        val inProgress = episodes.indexOfFirst { it.offset(app) > 60_000 && !plex.isWatched(it) }
         if (inProgress >= 0) inProgress else {
-            val lastWatched = episodes.indexOfLast { it.watched }
-            episodes.indices.firstOrNull { it > lastWatched && !episodes[it].watched }
+            val lastWatched = episodes.indexOfLast { plex.isWatched(it) }
+            episodes.indices.firstOrNull { it > lastWatched && !plex.isWatched(episodes[it]) }
         }
     }
     var season by rememberSaveable(seasons) {
@@ -155,7 +156,7 @@ fun PlexShowScreen(app: AppState, serverId: String, ratingKey: String) {
     val meta = listOfNotNull(
         show.year,
         if (seasons.isNotEmpty()) "${seasons.size} season${if (seasons.size == 1) "" else "s"}" else null,
-        "${episodes.count { it.watched }}/${episodes.size} watched",
+        "${episodes.count { plex.isWatched(it) }}/${episodes.size} watched",
         source(app, serverId),
     ).joinToString("  ·  ")
     DetailPage(
@@ -199,8 +200,8 @@ fun PlexShowScreen(app: AppState, serverId: String, ratingKey: String) {
                     plot = ep.summary,
                     image = plex.image(serverId, ep.thumb, 320, 180),
                     right = if (ep.durationMs > 0) Fmt.duration(ep.durationMs) else "",
-                    progress = if (off > 0 && ep.durationMs > 0 && !ep.watched) off.toFloat() / ep.durationMs else null,
-                    watched = ep.watched && off == 0L,
+                    progress = if (off > 0 && ep.durationMs > 0 && !plex.isWatched(ep)) off.toFloat() / ep.durationMs else null,
+                    watched = plex.isWatched(ep) && off == 0L,
                     onClick = { app.playPlex(episodes, iv.index, resume = true) },
                 )
             }

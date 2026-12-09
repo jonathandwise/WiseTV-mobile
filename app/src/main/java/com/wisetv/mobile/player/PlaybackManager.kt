@@ -24,6 +24,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -133,7 +134,9 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         private set
     val passthroughEnabled: Boolean = g.settings.audioPassthrough
 
-    private val renderers = object : DefaultRenderersFactory(ctx) {
+    // NextRenderersFactory adds FFmpeg audio (and video) decoders after the phone's own, so formats the
+    // phone can't decode itself (DTS, TrueHD, often AC3/E-AC3) still play instead of being silent.
+    private val renderers = object : NextRenderersFactory(ctx) {
         override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
             DefaultAudioSink.Builder(context)
                 // Without passthrough, Dolby audio is decoded here and sent as plain PCM, which keeps
@@ -143,6 +146,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                 .build()
     }.setEnableDecoderFallback(true)
+        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         .setMediaCodecSelector { mime, secure, tunneling ->
             val infos = MediaCodecUtil.getDecoderInfos(mime, secure, tunneling)
             // The software decoder is slower but copes with streams some TV chips stall on.
@@ -179,6 +183,9 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     private var fixKey: String? = null
     private var lastRendered = -1
     private var frozenSecs = 0
+
+    /** The test hook is looked up once: only the emulator test sets it (before starting the app). */
+    private val debugBuildHooks = DebugProps.get("debug.wisetv.fake_stall") != null
     private var lastAutoFix = 0L
     private var connCheckDone = false  // asked the provider how many connections are in use, for this tune
     private var connBlocked = false    // another app or device has the connection: stop retrying
@@ -217,14 +224,16 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         override fun run() {
             main.postDelayed(this, 1_000)
             val c = player.videoDecoderCounters
-            if (player.playbackState != Player.STATE_READY || !player.playWhenReady || player.videoFormat == null || c == null) {
+            // isPlaying is false while a call (or anything else) has taken the audio: a paused picture
+            // then is expected, not frozen.
+            if (!player.isPlaying || player.videoFormat == null || c == null) {
                 lastRendered = -1
                 frozenSecs = 0
                 return
             }
             c.ensureUpdated()
             val out = c.renderedOutputBufferCount + c.droppedBufferCount + c.skippedOutputBufferCount
-            frozenSecs = if (out == lastRendered || DebugProps.fakeVideoStall) frozenSecs + 1 else 0
+            frozenSecs = if (out == lastRendered || (debugBuildHooks && DebugProps.fakeVideoStall)) frozenSecs + 1 else 0
             lastRendered = out
             if (autoFixAt > 0 && frozenSecs == 0 && System.currentTimeMillis() - autoFixAt > 20_000) {
                 autoFixAt = 0
@@ -401,9 +410,31 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         start(item.url, item.userAgent, startPosMs, live = false)
     }
 
+    /**
+     * Prepares a queued Plex title afresh (set by AppState), for its subtitle files and the server's
+     * current address: the queue was built when the first episode started.
+     */
+    var refreshPlex: (suspend (VodPlayable) -> VodPlayable)? = null
+
     fun playNextInQueue(): Boolean {
         val next = queue.getOrNull(queueIndex + 1) ?: return false
-        playVod(next, 0)
+        val refresh = refreshPlex
+        // Casting looks the Plex title up afresh itself (CastManager.loadVod).
+        if (next.plexKey == null || next.plexServer == null || refresh == null || casting) {
+            playVod(next, 0)
+            return true
+        }
+        scope.launch {
+            val fresh = try {
+                refresh(next)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                L.i("plex next episode refresh failed: ${e.message}")
+                next
+            }
+            queue = queue.map { if (it.key == fresh.key) fresh else it }
+            playVod(fresh, 0)
+        }
         return true
     }
 
