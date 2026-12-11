@@ -18,6 +18,9 @@ emulator screenshots, `report.txt`, `app-log.txt` and `logcat.txt` on `test-resu
 
 ## Notes
 - No recording on mobile (the user chose that for the first version).
+- Timeshift: `timeshift/` holds `TsSegmenter`, `TimeshiftBuffer`, `StreamCapture` and `Hls`, the same files as the
+  Fire TV app's `rec/` (keep them in step); `TimeshiftSession` keeps the buffer on the phone and `TimeshiftServer`
+  serves it to the player as local live HLS.
 - Chromecast uses the Default Media Receiver: no custom headers, so Xtream live is cast as `.m3u8`, and Plex is
   asked for a cast-friendly stream (`Plex.playback(item, forCast = true)`).
 - Background audio: `PlaybackService` (MediaSessionService) publishes `PlaybackManager.sessionPlayer`; the video track
