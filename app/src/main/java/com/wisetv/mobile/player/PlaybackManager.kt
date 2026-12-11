@@ -610,7 +610,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         }
         player.playWhenReady = !player.playWhenReady
         // With timeshift, live TV keeps being saved while paused.
-        if (timeshiftOn) L.i(if (player.playWhenReady) "timeshift resume behind=${behindLiveMs() / 1000}s" else "timeshift pause")
+        if (timeshiftOn) L.i("timeshift ${if (player.playWhenReady) "resume" else "pause"} behind=${behindLiveMs() / 1000}s")
     }
 
     fun positionMs(): Long = if (casting) g.cast.positionMs() else player.currentPosition

@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -166,8 +168,9 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
             pos = pm.positionMs()
             dur = pm.durationMs()
             timeshiftOn = pm.timeshiftOn
-            behindMs = pm.behindLiveMs()
-            keptMs = pm.timeshiftKeptMs()
+            // Whole seconds only, so the screen (and accessibility) updates at most once a second.
+            behindMs = pm.behindLiveMs() / 1000 * 1000
+            keptMs = pm.timeshiftKeptMs() / 5000 * 5000
             delay(400)
         }
     }
@@ -420,7 +423,8 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
                 "${Fmt.clock(behindMs)} behind live",
                 fontSize = 12.sp,
                 color = Color.White,
-                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 12.dp, end = 16.dp)
+                // No accessibility updates every second (TalkBack would keep announcing it).
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 12.dp, end = 16.dp).clearAndSetSemantics {}
                     .background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
             )
         }
@@ -475,7 +479,8 @@ private fun TimeshiftBar(behindMs: Long, keptMs: Long, onSeekBy: (Long) -> Unit,
             onValueChangeFinished = { drag?.let(onSeekTo); drag = null },
             enabled = keptMs > 0,
             colors = SliderDefaults.colors(thumbColor = Pal.Accent, activeTrackColor = Pal.Accent, inactiveTrackColor = Color.White.copy(alpha = 0.3f)),
-            modifier = Modifier.weight(1f),
+            // A fixed label instead of a value that changes all the time (the buttons around it do the same job).
+            modifier = Modifier.weight(1f).clearAndSetSemantics { contentDescription = "Timeshift position" },
         )
         IconButton(onClick = { onSeekBy(10_000) }, enabled = behindMs > 0) {
             Icon(Icons.Filled.Forward10, "Ahead 10 seconds", tint = if (behindMs > 0) Color.White else Color.White.copy(alpha = 0.35f))

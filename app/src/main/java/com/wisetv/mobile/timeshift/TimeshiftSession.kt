@@ -73,15 +73,17 @@ class TimeshiftSession(private val g: AppGraph, private val source: String, priv
             }
             if (stopped || unsupported) break
             failures = if (buffer.keptSec - before > 4) 0 else failures + 1
-            if (!buffer.hasPieces() && failures >= 3) {
-                // Providers often refuse a new stream for a moment after a channel change, hence the
-                // tries; past that, the player handles it directly (and explains a refusal).
+            val refused = lastError?.startsWith("the stream returned HTTP") == true
+            if (!buffer.hasPieces() && (failures >= 3 || (refused && failures >= 2))) {
+                // Providers often refuse a new stream for a moment after a channel change, hence a
+                // second try; past that, the player handles it directly (its retries, and the check
+                // for another app using the connection, explain a refusal).
                 L.i("timeshift: no video after $failures tries ($lastError); playing directly")
                 failedAtStart = true
                 break
             }
             L.i("timeshift reconnect id=$id failures=$failures error=$lastError")
-            capture.pause(minOf(15_000L, 1_000L * (failures + 1)))
+            capture.pause(if (!buffer.hasPieces()) 800L else minOf(15_000L, 1_000L * (failures + 1)))
         }
     }
 

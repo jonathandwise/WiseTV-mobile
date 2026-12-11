@@ -262,14 +262,17 @@ def run():
           any(re.search(r"timeshift start id=\d+ channel=News One HD store=the phone", l) for l in app_log()))
     m = mark()
     control(desc="Pause")
-    check("pause", wait_log(r"timeshift pause", 10, m))
+    line = wait_log(r"timeshift pause behind=\d+s", 10, m)
+    check("pause", line)
+    before = int(re.search(r"behind=(\d+)s", line).group(1)) if line else 0
     time.sleep(12)
     shot("timeshift-paused")
     m = mark()
     control(desc="Play")
     line = wait_log(r"timeshift resume behind=\d+s", 10, m)
     behind = int(re.search(r"behind=(\d+)s", line).group(1)) if line else 0
-    check("play carries on from where it was paused, behind live", 8 <= behind <= 22, f"({behind} s behind)")
+    # The emulator may play a little slower than real time, so compare with where it was paused.
+    check("play carries on from where it was paused, behind live", 8 <= behind - before <= 25, f"({before} s → {behind} s behind)")
     time.sleep(2)
     m = mark()
     control(desc="Back 10 seconds")
@@ -361,7 +364,8 @@ def run():
         check("a channel can be added to favorites", False, "(no channel row found)")
     step("catch-up")
     m = mark()
-    if tap("News One HD", exact=False, long=True, timeout=8):
+    # The list row reads "1  News One HD" (exact, so the now-playing bar doesn't match).
+    if tap("1  News One HD", long=True, timeout=8):
         time.sleep(1.5)
         shot("channel-sheet-catchup")
         tap("Watch from the start", timeout=5, scroll=True)
@@ -375,7 +379,7 @@ def run():
     else:
         check("'Watch from the start' plays the program on now from its start", False, "(no channel row found)")
     m = mark()
-    if tap("News One HD", exact=False, long=True, timeout=8) and tap("Catch-up", exact=False, timeout=5, scroll=True):
+    if tap("1  News One HD", long=True, timeout=8) and tap("Catch-up", exact=False, timeout=5, scroll=True):
         line = wait_log(r"catchup list channel=News One HD programs=\d+", 20, m)
         n = int(re.search(r"programs=(\d+)", line).group(1)) if line else 0
         check("catch-up list shows the past days' programs", n > 50, f"({n})")
