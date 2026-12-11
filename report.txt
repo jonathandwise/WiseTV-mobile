@@ -1,0 +1,43 @@
+41/41 checks passed
+
+PASS  app starts on the add-playlist screen 
+PASS  the free playlists from WiseTV for Windows are listed 
+PASS  channels, movies and series load 
+PASS  group picker opens 
+PASS  Live TV opens 
+PASS  TV guide loads (643 programmes)
+PASS  channel plays in the mini player 
+PASS  full-screen player opens 
+PASS  live TV plays through the timeshift buffer on the phone 
+PASS  pause 
+PASS  play carries on from where it was paused, behind live (2 s → 20 s behind)
+PASS  rewind 10 seconds (30 s behind)
+PASS  back to live 
+PASS  no playback error while rewinding and going back to live 
+PASS  swiping changes channel 
+PASS  HLS channel plays 
+PASS  player options open 
+PASS  Stream info opens 
+PASS  Stream info shows the video decoder 
+PASS  video decoder is logged 
+PASS  the picture stops in the background 
+PASS  the sound keeps playing 
+PASS  a media session is published for the notification 
+PASS  the picture comes back 
+PASS  Back returns to Live TV 
+PASS  a channel can be added to favorites 
+PASS  'Watch from the start' plays the program on now from its start 
+PASS  the address uses the server's time zone 
+PASS  catch-up list shows the past days' programs (108)
+PASS  an older program plays 
+PASS  Movies opens 
+PASS  movie page opens 
+PASS  movie plays 
+PASS  back to Movies with the now-playing bar 
+PASS  series page opens 
+PASS  Search opens 
+PASS  search finds movies and series 
+PASS  Plex links with a code 
+PASS  Plex libraries appear among the movie categories 
+PASS  a new version is found and downloaded 
+PASS  no crash 

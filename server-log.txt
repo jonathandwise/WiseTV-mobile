@@ -1,0 +1,31 @@
+20:32:41 mock IPTV server on :8080, media from /home/runner/work/_temp/media
+20:36:32 live 1: start
+20:37:32 live 1: end after 6544 KB
+20:39:28 catchup stream=1 start=2026-12-11:15-00 minutes=60 ok=True
+20:39:29 catchup stream=1 start=2026-12-11:15-00 minutes=60 ok=True
+20:39:29 catchup stream=1 start=2026-12-11:15-00 minutes=60 ok=True
+20:39:30 catchup stream=1 start=2026-12-11:15-00 minutes=60 ok=True
+20:39:34 catchup stream=1 start=2026-12-11:15-00 minutes=60 ok=True
+20:39:34 catchup stream=1 start=2026-12-11:15-00 minutes=60 ok=True
+20:39:34 catchup stream=1 start=2026-12-11:15-00 minutes=60 ok=True
+20:39:35 catchup stream=1 start=2026-12-11:15-00 minutes=60 ok=True
+20:39:41 catchup stream=1 start=2026-12-11:15-00 minutes=60 ok=True
+20:39:41 catchup stream=1 start=2026-12-11:15-00 minutes=60 ok=True
+20:39:41 catchup stream=1 start=2026-12-11:15-00 minutes=60 ok=True
+20:39:42 catchup stream=1 start=2026-12-11:15-00 minutes=60 ok=True
+20:40:15 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:40:15 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:40:15 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:40:15 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:40:21 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:40:21 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:40:21 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:40:21 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:40:23 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:40:27 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:40:27 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:40:28 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:40:28 catchup stream=1 start=2026-12-11:12-30 minutes=30 ok=True
+20:41:36 plex.tv pin requested
+20:42:04 control: update published
+20:42:20 update apk downloaded
