@@ -250,11 +250,15 @@ def run():
 
     def control(desc=None, text=None, exact=True):
         """Taps a player control, showing the controls first if they've hidden themselves."""
-        for _ in range(3):
-            if find(text=text, desc=desc, exact=exact, timeout=1.5):
-                return tap(text=text, desc=desc, exact=exact, timeout=2)
+        # The controls hide again after 4 s of playing and a screen dump takes a few seconds, so tap
+        # the control where the dump found it, without a second dump.
+        for _ in range(4):
+            n = find(text=text, desc=desc, exact=exact, timeout=1)
+            if n:
+                sh(f"adb shell input tap {n['x']} {n['y']}")
+                return True
             sh(f"adb shell input tap {int(cw * 0.82)} {int(ch * 0.45)}")
-            time.sleep(0.8)
+            time.sleep(0.4)
         return False
 
     step("timeshift: pause live TV, rewind, back to live")
