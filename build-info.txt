@@ -1,0 +1,4 @@
+version: 1.2.0
+commit: 3fc86dbf61e083f1a3f09744c7f17f2738b82a8c
+signing: permanent
+size: 22794003 bytes
