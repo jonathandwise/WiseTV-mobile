@@ -6,7 +6,7 @@ This file is identical in all three repos. Update it in all three whenever a fea
 
 ✓ = has it · — = missing (could be added) · n/a = doesn't apply, or left out on purpose (reason in the note)
 
-Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0).
+Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0). Network-folder recording added 2026-12-10 (Fire TV 1.0.35, Windows 1.4.0).
 
 ## Playlists
 
@@ -37,6 +37,10 @@ Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0).
 |---|---|---|---|---|
 | Record programs, timed recordings, series rules | ✓ | ✓ | n/a | No recording on the phone (Jonathan's choice for the first version) |
 | Watch the channel being recorded through the recorder | ✓ | ✓ | n/a | |
+| Record to a network folder (Windows file sharing, e.g. the Plex server) | ✓ | ✓ | n/a | Fire TV: Settings > Recording > Network folder (built-in SMB client). Windows: choose a \\\\server\\share folder as the recordings folder |
+| Plex-style names (Show/Season 01/Show - S01E05 - Title, or Show - date), temporary .partial name until finished | ✓ | ✓ | n/a | Same naming rules in `PlexNames.kt` / `plexnames.js` (keep them in step). Fire TV: on by default for the network folder; Windows: off by default |
+| Network folder away when a recording starts: records locally instead, with a note | ✓ | ✓ | n/a | |
+| Network folder drops out during a recording: nothing lost | ✓ | ✓ | n/a | Fire TV buffers, spools to the Fire Stick and copies across later. Windows continues the recording in Videos\\WiseTV (two files) |
 
 ## Playing video
 
