@@ -248,47 +248,45 @@ def run():
     mm = re.search(r"cur=(\d+)x(\d+)", dims)
     cw, ch = (int(mm.group(1)), int(mm.group(2))) if mm else (2400, 1080)
 
-    def control(desc=None, text=None, exact=True):
-        """Taps a player control, showing the controls first if they've hidden themselves."""
-        # The controls hide again after 4 s of playing and a screen dump takes a few seconds, so tap
-        # the control where the dump found it, without a second dump.
-        for _ in range(4):
-            n = find(text=text, desc=desc, exact=exact, timeout=1)
-            if n:
-                sh(f"adb shell input tap {n['x']} {n['y']}")
-                return True
-            sh(f"adb shell input tap {int(cw * 0.82)} {int(ch * 0.45)}")
-            time.sleep(0.4)
-        return False
-
     step("timeshift: pause live TV, rewind, back to live")
     check("live TV plays through the timeshift buffer on the phone",
           any(re.search(r"timeshift start id=\d+ channel=News One HD store=the phone", l) for l in app_log()))
+    # A screen dump takes longer than the controls stay up while playing, so taps go by position:
+    # one tap on the picture shows the controls; Play/Pause is in the middle of the screen.
+    def show_controls():
+        sh(f"adb shell input tap {int(cw * 0.82)} {int(ch * 0.45)}")
+        time.sleep(0.5)
     m = mark()
-    control(desc="Pause")
+    show_controls()
+    sh(f"adb shell input tap {cw // 2} {ch // 2}")
     line = wait_log(r"timeshift pause behind=\d+s", 10, m)
     check("pause", line)
     before = int(re.search(r"behind=(\d+)s", line).group(1)) if line else 0
-    time.sleep(12)
+    # Paused, the controls stay up: find the timeshift buttons now.
+    back10 = find(desc="Back 10 seconds", timeout=8)
+    live_btn = find(text="LIVE", exact=False, timeout=3)
+    time.sleep(10)
     shot("timeshift-paused")
     m = mark()
-    control(desc="Play")
+    sh(f"adb shell input tap {cw // 2} {ch // 2}")   # Play (the controls are still up)
     line = wait_log(r"timeshift resume behind=\d+s", 10, m)
     behind = int(re.search(r"behind=(\d+)s", line).group(1)) if line else 0
     # The emulator may play a little slower than real time, so compare with where it was paused.
     check("play carries on from where it was paused, behind live", 8 <= behind - before <= 25, f"({before} s → {behind} s behind)")
-    time.sleep(2)
+    time.sleep(5)                                    # the controls hide again
     m = mark()
-    control(desc="Back 10 seconds")
+    if back10:
+        show_controls()
+        sh(f"adb shell input tap {back10['x']} {back10['y']}")
     line = wait_log(r"timeshift seek by=-10s behind=\d+s", 10, m)
     behind2 = int(re.search(r"behind=(\d+)s", line).group(1)) if line else 0
     check("rewind 10 seconds", behind2 >= behind + 5, f"({behind2} s behind)")
-    time.sleep(2)
+    m2 = mark()
+    if live_btn:
+        sh(f"adb shell input tap {live_btn['x']} {live_btn['y']}")   # still up after the rewind
+    check("back to live", wait_log(r"timeshift live", 10, m2))
     shot("timeshift-bar")
-    check("no playback error after rewinding", not last_log(r"player error", m))
-    m = mark()
-    control(text="LIVE", exact=False)
-    check("back to live", wait_log(r"timeshift live", 10, m))
+    check("no playback error while rewinding and going back to live", not last_log(r"player error", m))
     time.sleep(2)
 
     step("swipe up: next channel (HLS)")
