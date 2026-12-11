@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -17,7 +18,7 @@ import androidx.room.migration.Migration
         FavoriteEntity::class,
         ProgressEntity::class,
     ],
-    version = 1,
+    version = 2,
     // Each version's layout is saved in app/schemas (CI fails if it isn't committed).
     exportSchema = true,
 )
@@ -43,7 +44,15 @@ abstract class AppDatabase : RoomDatabase() {
          * There is deliberately no destructive fallback: a missing migration makes the app fail loudly in
          * the emulator test instead of quietly erasing everyone's data. DatabaseSchemaTest checks step 2.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf()
+        val MIGRATIONS: Array<Migration> = arrayOf(
+            // 1 -> 2: catch-up (days of past programs per channel, the provider's time zone).
+            object : Migration(1, 2) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE channels ADD COLUMN archiveDays INTEGER NOT NULL DEFAULT 0")
+                    db.execSQL("ALTER TABLE playlists ADD COLUMN serverTimezone TEXT NOT NULL DEFAULT ''")
+                }
+            },
+        )
 
         fun build(ctx: Context): AppDatabase =
             Room.databaseBuilder(ctx, AppDatabase::class.java, "wisetv.db")

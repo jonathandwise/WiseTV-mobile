@@ -39,6 +39,8 @@ class Settings(ctx: Context) {
 
     /** "ts" or "m3u8" for Xtream live streams. */
     var liveFormat by str("live_format", "ts")
+    /** Timeshift (pause and rewind live TV): minutes kept on the phone, 0 = off. */
+    var timeshiftMinutes by int("timeshift_minutes", 30)
     var epgDays by int("epg_days", 4)
     var refreshHours by int("refresh_hours", 12)
     var autoplayLast by bool("autoplay_last", false)

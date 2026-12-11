@@ -152,6 +152,24 @@ fun SettingsScreen(app: AppState) {
             }
         }
 
+        item {
+            // Kept in Compose state so the row updates when it's changed.
+            var minutes by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(s.timeshiftMinutes) }
+            SettingRow(
+                "Timeshift (pause and rewind live TV)",
+                if (minutes == 0) "Off" else "$minutes min",
+                if (minutes == 0) "Live TV plays straight from the provider"
+                else "Live TV is kept on the phone while you watch, so you can pause and rewind (up to about ${Fmt.size(minutes * 40L shl 20)} for an HD channel). Applies to the next channel.",
+            ) {
+                picker = Picker("Timeshift", listOf(15, 30, 60, 0).map { m ->
+                    Choice(if (m == 0) "Off" else "$m minutes", selected = minutes == m) {
+                        s.timeshiftMinutes = m
+                        minutes = m
+                    }
+                })
+            }
+        }
+
         item { SectionHeader("About") }
         item {
             SettingRow(

@@ -36,6 +36,7 @@ sealed interface Screen {
     data object Playlists : Screen
     data class ManageGroups(val playlistId: Long, val kind: String, val firstRun: Boolean) : Screen
     data class HiddenChannels(val playlistId: Long) : Screen
+    data class CatchUp(val channelId: Long) : Screen
     data class PlexMovie(val serverId: String, val ratingKey: String) : Screen
     data class PlexShow(val serverId: String, val ratingKey: String) : Screen
 }
@@ -131,6 +132,38 @@ class AppState(val g: AppGraph, val scope: CoroutineScope) {
     fun tune(ch: ChannelEntity, fullscreen: Boolean) {
         g.playback.playChannel(ch)
         if (fullscreen && nav.current != Screen.Player) nav.push(Screen.Player)
+    }
+
+    /**
+     * Catch-up: plays a past (or the current) program of [ch] from its start. What's playing stops
+     * first: the provider allows one connection and is asked for the program straight away.
+     */
+    fun playCatchUp(ch: ChannelEntity, program: com.wisetv.mobile.data.CatchUp.Program, startMs: Long = 0) {
+        scope.launch {
+            try {
+                val pl = g.db.playlists().get(ch.playlistId) ?: return@launch
+                g.playback.stop()
+                val ext = if (g.settings.liveFormat == "m3u8") "m3u8" else "ts"
+                val url = g.catchUp.urlFor(pl, ch, program, ext)
+                val item = PlaybackManager.VodPlayable(
+                    key = "catchup:${ch.id}:${program.start}",
+                    playlistId = pl.id,
+                    kind = "catchup",
+                    refId = program.start.toString(),
+                    title = program.title,
+                    subtitle = "${ch.name} · ${Fmt.day(program.start)} ${Fmt.time(program.start)}",
+                    url = url,
+                    poster = ch.logo,
+                    userAgent = pl.userAgent.ifBlank { null },
+                )
+                com.wisetv.mobile.L.i("play catchup channel=${ch.name} title=${program.title}")
+                g.playback.setQueue(listOf(item), 0)
+                playVod(item, startMs)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                showToast(e.message ?: "Catch-up didn't work")
+            }
+        }
     }
 
     fun playVod(item: PlaybackManager.VodPlayable, startMs: Long) {

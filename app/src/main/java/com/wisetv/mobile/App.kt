@@ -42,6 +42,7 @@ class App : Application() {
         )
         RefreshWorker.schedule(this, graph.settings.refreshHours)
         graph.cast.init()
+        com.wisetv.mobile.timeshift.TimeshiftSession.cleanUp(graph)
     }
 
     companion object {
@@ -64,4 +65,6 @@ class AppGraph(val context: Context) {
     val cast by lazy { CastManager(context, this) }
     val updater by lazy { Updater(context, this) }
     val plex by lazy { Plex(http, settings) }
+    val catchUp by lazy { com.wisetv.mobile.data.CatchUp(http) }
+    val timeshiftServer by lazy { com.wisetv.mobile.timeshift.TimeshiftServer() }
 }

@@ -1,5 +1,8 @@
 package com.wisetv.mobile.ui.player
 
+import androidx.compose.material.icons.filled.Replay
+import com.wisetv.mobile.ui.Screen
+import com.wisetv.mobile.data.CatchUp
 import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -22,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -145,6 +149,10 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf(0L) }
     var scrubbing by remember { mutableStateOf<Float?>(null) }
+    // Timeshift (live TV through the buffer on the phone).
+    var timeshiftOn by remember { mutableStateOf(false) }
+    var behindMs by remember { mutableLongStateOf(0L) }
+    var keptMs by remember { mutableLongStateOf(0L) }
 
     fun poke() {
         controls = true
@@ -157,6 +165,9 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
             playing = pm.isPlaying || (!g.cast.active.value && pm.player.playWhenReady && pm.player.playbackState != androidx.media3.common.Player.STATE_IDLE)
             pos = pm.positionMs()
             dur = pm.durationMs()
+            timeshiftOn = pm.timeshiftOn
+            behindMs = pm.behindLiveMs()
+            keptMs = pm.timeshiftKeptMs()
             delay(400)
         }
     }
@@ -354,6 +365,16 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
                         .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 10.dp),
                 ) {
                     if (live != null) {
+                        if (timeshiftOn) {
+                            TimeshiftBar(
+                                behindMs = behindMs,
+                                keptMs = keptMs,
+                                onSeekBy = { pm.seekLive(it); behindMs = pm.behindLiveMs(); poke() },
+                                onSeekTo = { pm.seekLiveFraction(it); poke() },
+                                onLive = { pm.toLive(); behindMs = 0; poke() },
+                                onScrub = { poke() },
+                            )
+                        }
                         LiveInfo(app, live.channel, onChannels = { channelPanel = true; poke() }, onPrevious = {
                             pm.previousChannel?.let { app.tune(it, fullscreen = true) }
                             poke()
@@ -393,6 +414,17 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
             }
         }
 
+        // Behind live with the controls hidden: say so in a corner.
+        if (timeshiftOn && behindMs > 0 && !controls) {
+            Text(
+                "${Fmt.clock(behindMs)} behind live",
+                fontSize = 12.sp,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 12.dp, end = 16.dp)
+                    .background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+        }
+
         if (upNext > 0) {
             val next = pm.queue.getOrNull(pm.queueIndex + 1)
             Column(
@@ -427,7 +459,36 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
         }
     }
 
-    sheet?.let { which -> OptionsSheet(app, which, vod != null, resize, casting, onResize = { resize = it; g.settings.resizeMode = it }, onSheet = { sheet = it }) }
+    sheet?.let { which -> OptionsSheet(app, which, vod != null, resize, casting, live?.channel, onResize = { resize = it; g.settings.resizeMode = it }, onSheet = { sheet = it }) }
+}
+
+/** Timeshift: rewind and skip 10 s, drag within what's kept, and go back to live. */
+@Composable
+private fun TimeshiftBar(behindMs: Long, keptMs: Long, onSeekBy: (Long) -> Unit, onSeekTo: (Float) -> Unit, onLive: () -> Unit, onScrub: () -> Unit) {
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val frac = if (keptMs <= 0) 1f else (1f - behindMs.toFloat() / keptMs).coerceIn(0f, 1f)
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+        IconButton(onClick = { onSeekBy(-10_000) }) { Icon(Icons.Filled.Replay10, "Back 10 seconds", tint = Color.White) }
+        Slider(
+            value = drag ?: frac,
+            onValueChange = { drag = it; onScrub() },
+            onValueChangeFinished = { drag?.let(onSeekTo); drag = null },
+            enabled = keptMs > 0,
+            colors = SliderDefaults.colors(thumbColor = Pal.Accent, activeTrackColor = Pal.Accent, inactiveTrackColor = Color.White.copy(alpha = 0.3f)),
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = { onSeekBy(10_000) }, enabled = behindMs > 0) {
+            Icon(Icons.Filled.Forward10, "Ahead 10 seconds", tint = if (behindMs > 0) Color.White else Color.White.copy(alpha = 0.35f))
+        }
+        TextButton(onClick = onLive, enabled = behindMs > 0) {
+            Text(
+                if (behindMs > 0) "−${Fmt.clock(behindMs)}  LIVE" else "LIVE",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (behindMs > 0) Color.White else Pal.Rec,
+            )
+        }
+    }
 }
 
 @Composable
@@ -483,6 +544,7 @@ private fun OptionsSheet(
     isVod: Boolean,
     resize: Int,
     casting: Boolean,
+    live: ChannelEntity?,
     onResize: (Int) -> Unit,
     onSheet: (Sheet?) -> Unit,
 ) {
@@ -500,6 +562,20 @@ private fun OptionsSheet(
                     add(Choice("Stream info", subtitle = "Codecs, decoders, dropped frames") { onSheet(Sheet.INFO) })
                 }
                 if (casting) add(Choice("Stop casting", subtitle = "Carry on watching on the phone") { app.g.cast.disconnect() })
+                if (live != null) {
+                    val now = System.currentTimeMillis()
+                    val prog = app.guide.programsOf(live).firstOrNull { it.start <= now && it.stop > now }
+                    if (prog != null && CatchUp.canWatch(live, prog.start, now)) {
+                        add(Choice("Watch from the start", subtitle = "Catch-up", icon = Icons.Filled.Replay) {
+                            app.playCatchUp(live, CatchUp.Program(prog.title, prog.description.orEmpty(), prog.start, prog.stop))
+                        })
+                    }
+                    if (live.archiveDays > 0) {
+                        add(Choice("Catch-up", subtitle = "Past ${live.archiveDays} day${if (live.archiveDays == 1) "" else "s"}", icon = Icons.Filled.History) {
+                            app.nav.push(Screen.CatchUp(live.id))
+                        })
+                    }
+                }
             },
             onDismiss = close,
         )

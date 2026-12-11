@@ -93,6 +93,58 @@ class XtreamApi(
 
     fun epgUrl(): String = "$base/xmltv.php?username=${enc(username)}&password=${enc(password)}"
     fun liveUrl(streamId: String, ext: String) = "$base/live/$username/$password/$streamId.$ext"
+
+    /**
+     * Catch-up address for a past program. [start] is "YYYY-MM-DD:HH-MM" in the server's own time
+     * zone. Two styles exist: most servers take the first, some only timeshift.php.
+     */
+    fun catchUpUrl(streamId: String, start: String, minutes: Int, ext: String, php: Boolean = false): String =
+        if (php) {
+            "$base/streaming/timeshift.php?username=${enc(username)}&password=${enc(password)}" +
+                "&stream=${enc(streamId)}&start=${enc(start)}&duration=$minutes"
+        } else {
+            "$base/timeshift/${enc(username)}/${enc(password)}/$minutes/$start/$streamId.$ext"
+        }
+
+    /** A program from the provider's own listings (get_simple_data_table). */
+    data class Listing(
+        val title: String,
+        val description: String,
+        val start: Long,
+        val stop: Long,
+        /** Start in the server's clock, "2026-12-10 20:00:00": what catch-up addresses need. */
+        val serverStart: String,
+        val hasArchive: Boolean,
+    )
+
+    /** The provider's list of a channel's programs, past ones included (titles come in base64). */
+    fun listings(streamId: String): List<Listing> {
+        val root = tree(apiUrl("get_simple_data_table", "&stream_id=${enc(streamId)}"))
+        val rows = root.takeIf { it.isJsonObject }?.asJsonObject?.get("epg_listings")?.takeIf { it.isJsonArray }?.asJsonArray ?: return emptyList()
+        fun b64(s: String?): String {
+            if (s.isNullOrBlank()) return ""
+            return try {
+                val t = String(java.util.Base64.getDecoder().decode(s.trim()), Charsets.UTF_8)
+                if (t.contains('\uFFFD')) s else t
+            } catch (_: IllegalArgumentException) {
+                s
+            }
+        }
+        return rows.mapNotNull { el ->
+            val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+            val start = (o.str("start_timestamp")?.toLongOrNull() ?: 0L) * 1000
+            val stop = (o.str("stop_timestamp")?.toLongOrNull() ?: 0L) * 1000
+            if (start <= 0 || stop <= start) return@mapNotNull null
+            Listing(
+                title = b64(o.str("title")).trim().ifBlank { "Program" },
+                description = b64(o.str("description")).trim(),
+                start = start,
+                stop = stop,
+                serverStart = o.str("start").orEmpty(),
+                hasArchive = o.str("has_archive") == "1",
+            )
+        }
+    }
     fun movieUrl(streamId: String, ext: String) = "$base/movie/$username/$password/$streamId.$ext"
     fun episodeUrl(episodeId: String, ext: String) = "$base/series/$username/$password/$episodeId.$ext"
 

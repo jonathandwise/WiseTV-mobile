@@ -15,7 +15,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -31,7 +33,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wisetv.mobile.data.CatchUp
 import com.wisetv.mobile.ui.AppState
+import com.wisetv.mobile.ui.Screen
 import com.wisetv.mobile.ui.Fmt
 import com.wisetv.mobile.ui.Pal
 import com.wisetv.mobile.ui.ProgramMenu
@@ -73,6 +77,18 @@ fun ProgramSheet(app: AppState, menu: ProgramMenu, onDismiss: () -> Unit) {
             Action(Icons.Filled.PlayArrow, if (airing || p == null) "Watch now" else "Watch ${ch.name} now") {
                 onDismiss()
                 app.tune(ch, fullscreen = true)
+            }
+            if (p != null && CatchUp.canWatch(ch, p.start, now)) {
+                Action(Icons.Filled.Replay, if (airing) "Watch from the start" else "Watch (catch-up)") {
+                    onDismiss()
+                    app.playCatchUp(ch, CatchUp.Program(p.title, p.description.orEmpty(), p.start, p.stop))
+                }
+            }
+            if (ch.archiveDays > 0) {
+                Action(Icons.Filled.History, "Catch-up: past ${ch.archiveDays} day${if (ch.archiveDays == 1) "" else "s"}") {
+                    onDismiss()
+                    app.nav.push(Screen.CatchUp(ch.id))
+                }
             }
             if (ch.id > 0) {
                 val fav = app.isFavorite(ch)

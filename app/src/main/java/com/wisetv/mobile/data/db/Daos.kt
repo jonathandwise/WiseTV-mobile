@@ -33,6 +33,9 @@ interface PlaylistDao {
     @Query("UPDATE playlists SET maxConnections = :max, expiresAt = :expires, status = :status WHERE id = :id")
     suspend fun setAuth(id: Long, max: Int, expires: Long, status: String)
 
+    @Query("UPDATE playlists SET serverTimezone = :tz WHERE id = :id")
+    suspend fun setServerTimezone(id: Long, tz: String)
+
     @Query("UPDATE playlists SET lastSync = :time WHERE id = :id")
     suspend fun setLastSync(id: Long, time: Long)
 

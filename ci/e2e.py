@@ -160,6 +160,13 @@ def type_into(label, value):
     return True
 
 
+def server_log():
+    try:
+        return open(os.path.join(OUT, "server-log.txt")).read()
+    except OSError:
+        return ""
+
+
 def screen_size():
     m = re.search(r"(\d+)x(\d+)", sh("adb shell wm size"))
     return (int(m.group(1)), int(m.group(2))) if m else (1080, 2400)
@@ -236,12 +243,49 @@ def run():
         "mCurrentRotation=ROTATION_90" in sh("adb shell dumpsys window displays | grep mCurrentRotation") else "portrait"
     say(f"orientation: {landscape}")
 
-    step("swipe up: next channel (HLS)")
-    m = mark()
     dims = sh("adb shell dumpsys window displays | grep -m1 'cur='")
     say(dims.strip())
     mm = re.search(r"cur=(\d+)x(\d+)", dims)
     cw, ch = (int(mm.group(1)), int(mm.group(2))) if mm else (2400, 1080)
+
+    def control(desc=None, text=None, exact=True):
+        """Taps a player control, showing the controls first if they've hidden themselves."""
+        for _ in range(3):
+            if find(text=text, desc=desc, exact=exact, timeout=1.5):
+                return tap(text=text, desc=desc, exact=exact, timeout=2)
+            sh(f"adb shell input tap {int(cw * 0.82)} {int(ch * 0.45)}")
+            time.sleep(0.8)
+        return False
+
+    step("timeshift: pause live TV, rewind, back to live")
+    check("live TV plays through the timeshift buffer on the phone",
+          any(re.search(r"timeshift start id=\d+ channel=News One HD store=the phone", l) for l in app_log()))
+    m = mark()
+    control(desc="Pause")
+    check("pause", wait_log(r"timeshift pause", 10, m))
+    time.sleep(12)
+    shot("timeshift-paused")
+    m = mark()
+    control(desc="Play")
+    line = wait_log(r"timeshift resume behind=\d+s", 10, m)
+    behind = int(re.search(r"behind=(\d+)s", line).group(1)) if line else 0
+    check("play carries on from where it was paused, behind live", 8 <= behind <= 22, f"({behind} s behind)")
+    time.sleep(2)
+    m = mark()
+    control(desc="Back 10 seconds")
+    line = wait_log(r"timeshift seek by=-10s behind=\d+s", 10, m)
+    behind2 = int(re.search(r"behind=(\d+)s", line).group(1)) if line else 0
+    check("rewind 10 seconds", behind2 >= behind + 5, f"({behind2} s behind)")
+    time.sleep(2)
+    shot("timeshift-bar")
+    check("no playback error after rewinding", not last_log(r"player error", m))
+    m = mark()
+    control(text="LIVE", exact=False)
+    check("back to live", wait_log(r"timeshift live", 10, m))
+    time.sleep(2)
+
+    step("swipe up: next channel (HLS)")
+    m = mark()
     sh(f"adb shell input swipe {cw // 2} {int(ch * 0.75)} {cw // 2} {int(ch * 0.25)} 250")
     check("swiping changes channel", wait_log(r"tune channel=World Report", 20, m))
     check("HLS channel plays", wait_log(r"player state=READY", 60, m))
@@ -315,6 +359,41 @@ def run():
         check("a channel can be added to favorites", wait_log(r"favorite .* -> true", 10, m))
     else:
         check("a channel can be added to favorites", False, "(no channel row found)")
+    step("catch-up")
+    m = mark()
+    if tap("News One HD", exact=False, long=True, timeout=8):
+        time.sleep(1.5)
+        shot("channel-sheet-catchup")
+        tap("Watch from the start", timeout=5, scroll=True)
+        check("'Watch from the start' plays the program on now from its start",
+              wait_log(r"catchup channel=News One HD start=\S+ minutes=\d+ style=path", 20, m) and wait_log(r"player state=READY live=false", 45, m))
+        check("the address uses the server's time zone", re.search(r"catchup stream=1 start=\S+ minutes=\d+ ok=True", server_log()) is not None)
+        time.sleep(3)
+        shot("catchup-playing")
+        key(BACK)
+        time.sleep(2)
+    else:
+        check("'Watch from the start' plays the program on now from its start", False, "(no channel row found)")
+    m = mark()
+    if tap("News One HD", exact=False, long=True, timeout=8) and tap("Catch-up", exact=False, timeout=5, scroll=True):
+        line = wait_log(r"catchup list channel=News One HD programs=\d+", 20, m)
+        n = int(re.search(r"programs=(\d+)", line).group(1)) if line else 0
+        check("catch-up list shows the past days' programs", n > 50, f"({n})")
+        time.sleep(2)
+        shot("catchup-list")
+        rows = [nd for nd in nodes() if nd.get("text", "").endswith(" min")]
+        if len(rows) > 3:
+            m = mark()
+            sh(f"adb shell input tap {rows[3]['x']} {rows[3]['y']}")
+            check("an older program plays", wait_log(r"play catchup channel=News One HD", 20, m) and wait_log(r"player state=READY live=false", 45, m))
+            time.sleep(3)
+            key(BACK)
+            time.sleep(1.5)
+        key(BACK)
+        time.sleep(1.5)
+    else:
+        check("catch-up list shows the past days' programs", False, "(couldn't open it)")
+
     tap(desc="Show the guide")
     time.sleep(1)
 

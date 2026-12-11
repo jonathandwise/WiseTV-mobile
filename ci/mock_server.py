@@ -6,6 +6,7 @@ an XMLTV guide generated around the current time, a throttled MPEG-TS live strea
 live stream, and MP4 files with range support. Like a real one-connection provider it
 refuses a second simultaneous live stream.
 """
+import base64
 import json
 import os
 import sys
@@ -14,6 +15,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+from zoneinfo import ZoneInfo
 
 MEDIA = sys.argv[1] if len(sys.argv) > 1 else "media"
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8080
@@ -108,6 +110,10 @@ CHANNELS = [
     (5, "Sports Arena", "2"), (6, "Goal TV", "2"), (7, "Racing Live", "2"),
     (8, "Comedy Box", "3"), (9, "Drama Hour", "3"), (10, "Nature World", "3"), (11, "Kids Corner", "3"), (12, "No Guide Channel", "3"),
 ]
+# Catch-up: these channels keep 3 days of past programs. The server's clock is in New York, so a
+# catch-up address must give the start in New York time (a common source of mistakes).
+ARCHIVE = {1: 3, 4: 3}
+SERVER_TZ = ZoneInfo("America/New_York")
 SHOWS = ["Morning Briefing", "The Daily Show", "City Desk", "Match of the Day", "Wild Planet", "Late Edition", "Cooking Hour", "Tech Today"]
 
 
@@ -148,6 +154,59 @@ def xmltv():
     return "\n".join(out).encode()
 
 
+def schedule(num, frm, to):
+    """The same program schedule as the XMLTV guide, for any stretch of time: [(start, stop, title, i)]."""
+    now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+    # Walk back from the guide's anchor (now - 3 h, i = num) in whole slots, so both agree.
+    t, i, out = now - timedelta(hours=3), num, []
+    lengths = lambda k: 180 if num == 3 else (30 if (k % 3) else 60)
+    while t > frm:
+        i -= 1
+        t -= timedelta(minutes=lengths(i))
+    while t < to:
+        length = lengths(i)
+        title = "The Daily Show" if num == 3 else SHOWS[i % len(SHOWS)]
+        out.append((t, t + timedelta(minutes=length), title, i))
+        t += timedelta(minutes=length)
+        i += 1
+    return out
+
+
+def epg_listings(sid):
+    """Xtream get_simple_data_table: past (and coming) programs, titles in base64, times in server time."""
+    now = datetime.now(timezone.utc)
+    days = ARCHIVE.get(sid, 0)
+    b64 = lambda s: base64.b64encode(s.encode()).decode()
+    fmt = "%Y-%m-%d %H:%M:%S"
+    rows = []
+    for start, stop, title, i in schedule(sid, now - timedelta(days=max(days, 1)), now + timedelta(hours=6)):
+        rows.append({
+            "id": str(i), "epg_id": f"ch{sid}", "title": b64(title), "lang": "en",
+            "start": start.astimezone(SERVER_TZ).strftime(fmt), "end": stop.astimezone(SERVER_TZ).strftime(fmt),
+            "description": b64(f"{title}, episode {i}."), "channel_id": f"ch{sid}",
+            "start_timestamp": str(int(start.timestamp())), "stop_timestamp": str(int(stop.timestamp())),
+            "now_playing": 1 if start <= now < stop else 0,
+            # Programs that have started (and aren't older than the archive) can be watched again.
+            "has_archive": 1 if days and now - timedelta(days=days) <= start <= now else 0,
+        })
+    return {"epg_listings": rows}
+
+
+def catchup_ok(sid, start_text, duration):
+    """True if a catch-up request names a real past program start (in server time) on an archive channel."""
+    try:
+        sid = int(sid)
+        start = datetime.strptime(start_text, "%Y-%m-%d:%H-%M").replace(tzinfo=SERVER_TZ).astimezone(timezone.utc)
+        duration = int(duration)
+    except ValueError:
+        return False
+    if sid not in ARCHIVE or duration <= 0:
+        return False
+    now = datetime.now(timezone.utc)
+    starts = [s for s, _, _, _ in schedule(sid, now - timedelta(days=ARCHIVE[sid]), now)]
+    return start in starts
+
+
 def api(q, host):
     action = q.get("action", [None])[0]
     base = f"http://{host}"
@@ -155,13 +214,16 @@ def api(q, host):
         return {
             "user_info": {"username": "u", "auth": 1, "status": "Active", "exp_date": str(int(time.time()) + 86400 * 200),
                           "max_connections": "1", "active_cons": str(live_active)},
-            "server_info": {"timezone": "UTC"},
+            "server_info": {"timezone": "America/New_York", "url": host.split(":")[0], "port": host.split(":")[-1]},
         }
     if action == "get_live_categories":
         return [{"category_id": c, "category_name": n, "parent_id": 0} for c, n in CATS]
     if action == "get_live_streams":
         return [{"num": n, "name": name, "stream_type": "live", "stream_id": n, "stream_icon": f"{base}/img/logo{n % 4}.png",
-                 "epg_channel_id": None if n == 12 else f"ch{n}", "category_id": cat, "tv_archive": 0} for n, name, cat in CHANNELS]
+                 "epg_channel_id": None if n == 12 else f"ch{n}", "category_id": cat,
+                 "tv_archive": 1 if n in ARCHIVE else 0, "tv_archive_duration": ARCHIVE.get(n, 0)} for n, name, cat in CHANNELS]
+    if action == "get_simple_data_table":
+        return epg_listings(int(q.get("stream_id", ["0"])[0]))
     if action == "get_vod_categories":
         return [{"category_id": "10", "category_name": "Action"}, {"category_id": "11", "category_name": "Comedy"}]
     if action == "get_vod_streams":
@@ -287,6 +349,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_bytes(self.hls_playlist(), "application/vnd.apple.mpegurl")
             if path.startswith("/hls/"):
                 return self.send_file(os.path.join(MEDIA, "hls", os.path.basename(path)), "video/mp2t")
+            if path.startswith("/timeshift/") or path == "/streaming/timeshift.php":
+                # /timeshift/<user>/<pass>/<minutes>/<YYYY-MM-DD:HH-MM>/<stream>.ts, or timeshift.php?stream=&start=&duration=
+                if path.startswith("/timeshift/"):
+                    parts = path.split("/")
+                    duration, start, sid = (parts[4], parts[5], parts[6].split(".")[0]) if len(parts) >= 7 else ("", "", "")
+                else:
+                    duration, start, sid = (q.get(k, [""])[0] for k in ("duration", "start", "stream"))
+                ok = catchup_ok(sid, start, duration)
+                log(f"catchup stream={sid} start={start} minutes={duration} ok={ok}")
+                if not ok:
+                    return self.send_bytes(b"no such program in the archive", "text/plain", 404)
+                return self.send_file(LIVE_TS, "video/mp2t")
             if path.startswith("/movie/") or path.startswith("/series/"):
                 return self.send_file(os.path.join(MEDIA, "movie.mp4"), "video/mp4")
             self.send_bytes(b"not found", "text/plain", 404)

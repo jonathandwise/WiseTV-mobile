@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.0
+- Pause and rewind live TV (timeshift): the channel you're watching is kept on the phone for the last 30 minutes. Pause, go back or ahead 10 seconds, drag the bar, or tap LIVE to catch up. Change the length or turn it off in Settings → Playback.
+- Catch-up: on channels whose provider keeps past programs (marked ↺), "Watch from the start" plays the program on now from its beginning, and "Catch-up" lists the past days' programs to watch. Find both by pressing and holding a channel, or in the player options.
 ## 1.1.0
 - Your playlists, favorites and watch progress are now kept safe through future updates (before, an update that changed how WiseTV stores data could have erased them).
 - Movies and shows with DTS, TrueHD or Dolby sound now play with sound on phones that can't decode it themselves. Plex sends those files as they are instead of converting them.

@@ -96,6 +96,8 @@ fun ChannelRow(app: AppState, ch: ChannelEntity, now: Long, isPlaying: Boolean, 
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (app.isFavorite(ch)) Text("  ★", fontSize = 12.sp, color = Pal.Warn)
+                // Catch-up: the provider keeps past programs for this channel.
+                if (ch.archiveDays > 0) Text("  \u21BA", fontSize = 13.sp, color = Pal.Muted)
             }
             Text(
                 cur?.title ?: ch.name,

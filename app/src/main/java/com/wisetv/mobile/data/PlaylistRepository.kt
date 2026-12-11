@@ -138,6 +138,7 @@ class PlaylistRepository(
         progress("Signing in to ${pl.name}…")
         val auth = api.authenticate()
         db.playlists().setAuth(pl.id, auth.maxConnections, auth.expiresAt, auth.status)
+        db.playlists().setServerTimezone(pl.id, auth.timezone.orEmpty())
 
         progress("Loading channels…")
         val liveCats = api.categories("get_live_categories")
@@ -157,6 +158,8 @@ class PlaylistRepository(
                     epgId = m["epg_channel_id"]?.trim()?.lowercase().orEmpty(),
                     url = api.liveUrl(sid, ext),
                     userAgent = pl.userAgent.ifBlank { null },
+                    // Catch-up: the provider keeps this many days of past programs (0 = none).
+                    archiveDays = if (m["tv_archive"] == "1") (m["tv_archive_duration"]?.toDoubleOrNull()?.toInt() ?: 1).coerceAtLeast(1) else 0,
                 ),
             )
         }

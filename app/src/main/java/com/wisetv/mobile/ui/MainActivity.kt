@@ -191,6 +191,7 @@ fun AppRoot(app: AppState, onExit: () -> Unit) {
                     Screen.Playlists -> PlaylistsScreen(app)
                     is Screen.ManageGroups -> ManageGroupsScreen(app, screen.playlistId, screen.kind, screen.firstRun)
                     is Screen.HiddenChannels -> HiddenChannelsScreen(app, screen.playlistId)
+                    is Screen.CatchUp -> com.wisetv.mobile.ui.live.CatchUpScreen(app, screen.channelId)
                     is Screen.PlexMovie -> PlexMovieScreen(app, screen.serverId, screen.ratingKey)
                     is Screen.PlexShow -> PlexShowScreen(app, screen.serverId, screen.ratingKey)
                 }

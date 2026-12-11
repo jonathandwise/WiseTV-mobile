@@ -1,5 +1,6 @@
 package com.wisetv.mobile.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -37,6 +38,8 @@ data class PlaylistEntity(
     val epgGen: Long = 0,
     val vodGen: Long = 0,
     val epgShiftMinutes: Int = 0,
+    /** The provider's own time zone (catch-up addresses use its clock), e.g. "America/New_York". */
+    @ColumnInfo(defaultValue = "") val serverTimezone: String = "",
 )
 
 @Entity(
@@ -64,6 +67,8 @@ data class ChannelEntity(
     val favOrder: Int = 0,
     val hidden: Boolean = false,
     val sortIndex: Int = 0,
+    /** Catch-up: days of past programs the provider keeps for this channel (0 = none). */
+    @ColumnInfo(defaultValue = "0") val archiveDays: Int = 0,
 )
 
 @Entity(tableName = "channel_groups", primaryKeys = ["playlistId", "kind", "categoryId"])

@@ -27,6 +27,9 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import com.wisetv.mobile.timeshift.TimeshiftSession
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.audio.AudioSink
@@ -362,6 +365,71 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
 
     // ---------------------------------------------------------------- live
 
+    // ---------------------------------------------------------------- timeshift
+    /** The live channel's rolling buffer on the phone (pause, rewind, catch up), when timeshift is on. */
+    private var timeshift: TimeshiftSession? = null
+    private var timeshiftSource: String? = null
+
+    /** True while live TV plays through the timeshift buffer. */
+    val timeshiftOn: Boolean get() = timeshift != null && currentLive && !casting
+
+    private fun stopTimeshift() {
+        main.removeCallbacks(timeshiftWatch)
+        timeshift?.stop()
+        timeshift = null
+    }
+
+    /** Falls back to playing the channel directly if the buffer can't be filled (see [TimeshiftSession]). */
+    private val timeshiftWatch = object : Runnable {
+        override fun run() {
+            val ts = timeshift ?: return
+            val src = nowPlaying.value as? Source.Live ?: return
+            if (ts.unsupported || ts.failedAtStart) {
+                val direct = timeshiftSource
+                stopTimeshift()
+                L.i("timeshift off for channel=${src.channel.name}: ${if (ts.unsupported) "not MPEG-TS" else ts.lastError}")
+                if (direct != null) start(direct, src.channel.userAgent, 0, live = true)
+                return
+            }
+            if (!ts.buffer.hasPieces()) main.postDelayed(this, 300)
+        }
+    }
+
+    /** How far behind live the picture is, in ms (0 at live). */
+    fun behindLiveMs(): Long {
+        if (!timeshiftOn) return 0
+        val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return 0
+        val behind = dur - player.currentPosition - LIVE_TARGET_MS
+        return if (behind < 2_500) 0 else behind
+    }
+
+    /** How much can be rewound into, in ms. */
+    fun timeshiftKeptMs(): Long = if (timeshiftOn) player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0 else 0
+
+    /** Rewind (negative) or skip ahead within the timeshift buffer; skipping past the end goes live. */
+    fun seekLive(deltaMs: Long) {
+        if (!timeshiftOn) return
+        val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
+        val target = player.currentPosition + deltaMs
+        if (target >= dur - LIVE_TARGET_MS - 1_500) toLive() else player.seekTo(target.coerceAtLeast(0))
+        L.i("timeshift seek by=${deltaMs / 1000}s behind=${behindLiveMs() / 1000}s")
+    }
+
+    /** Jumps to a point of the buffer: 0 = the oldest part kept, 1 = live. */
+    fun seekLiveFraction(f: Float) {
+        if (!timeshiftOn) return
+        val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
+        if (f >= 0.99f) toLive() else player.seekTo((dur * f).toLong().coerceIn(0, dur - LIVE_TARGET_MS))
+    }
+
+    /** Back to the live picture. */
+    fun toLive() {
+        if (!timeshiftOn) return
+        player.seekToDefaultPosition()
+        player.playWhenReady = true
+        L.i("timeshift live")
+    }
+
     fun playChannel(ch: ChannelEntity, force: Boolean = false) {
         val cur = nowPlaying.value
         if (!force && cur is Source.Live && cur.channel.id == ch.id && (casting || player.playbackState != Player.STATE_IDLE)) return
@@ -376,7 +444,16 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
             return
         }
         L.i("tune channel=${ch.name}")
-        start(ch.url, ch.userAgent, 0, live = true)
+        if (g.settings.timeshiftMinutes > 0) {
+            // Timeshift: the stream goes into the rolling buffer, the player plays the buffer.
+            val ts = TimeshiftSession(g, ch.url, ch.userAgent, ch.name)
+            timeshift = ts
+            timeshiftSource = ch.url
+            start(ts.url, null, 0, live = true)
+            main.postDelayed(timeshiftWatch, 300)
+        } else {
+            start(ch.url, ch.userAgent, 0, live = true)
+        }
     }
 
     fun playNextChannel(dir: Int, list: List<ChannelEntity>) {
@@ -450,6 +527,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     }
 
     private fun stopLocal() {
+        stopTimeshift()
         main.removeCallbacks(stallCheck)
         player.stop()
         player.clearMediaItems()
@@ -531,6 +609,8 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
             return
         }
         player.playWhenReady = !player.playWhenReady
+        // With timeshift, live TV keeps being saved while paused.
+        if (timeshiftOn) L.i(if (player.playWhenReady) "timeshift resume behind=${behindLiveMs() / 1000}s" else "timeshift pause")
     }
 
     fun positionMs(): Long = if (casting) g.cast.positionMs() else player.currentPosition
@@ -559,7 +639,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     /** The Chromecast session ended: carry on here from where it got to. */
     fun onCastSessionEnded(lastPositionMs: Long) {
         when (val src = nowPlaying.value) {
-            is Source.Live -> start(src.channel.url, src.channel.userAgent, 0, live = true)
+            is Source.Live -> playChannel(src.channel, force = true) // with timeshift again, if it's on
             is Source.Vod -> {
                 // Ready to carry on here, but paused: you may have just switched the TV off.
                 start(src.item.url, src.item.userAgent, lastPositionMs, live = false)
@@ -690,12 +770,17 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         }
         val httpFactory = OkHttpDataSource.Factory(g.http.player).setUserAgent(g.http.ua(ua)).setDefaultRequestProperties(headers)
         val dataSource = DefaultDataSource.Factory(ctx, httpFactory)
-        val extractors = DefaultExtractorsFactory().setTsExtractorFlags(
-            if (activeFix and FIX_READING != 0) DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
-            else DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
-        )
+        val extractors = DefaultExtractorsFactory().setTsExtractorFlags(extractorTsFlags())
         val factory = DefaultMediaSourceFactory(dataSource, extractors)
         val item = MediaItem.Builder().setUri(url).setMediaMetadata(metadataFor(nowPlaying.value))
+        val timeshifted = live && timeshift?.url == url
+        if (timeshifted) {
+            // Close to live, at normal speed (after a pause it stays behind live instead of slowly catching up).
+            item.setLiveConfiguration(
+                MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(LIVE_TARGET_MS).setMinOffsetMs(2_000)
+                    .setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build(),
+            )
+        }
         if (hls || url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)) item.setMimeType(MimeTypes.APPLICATION_M3U8)
         if (subtitles.isNotEmpty()) {
             item.setSubtitleConfigurations(
@@ -708,7 +793,14 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
                 },
             )
         }
-        player.setMediaSource(factory.createMediaSource(item.build()), startPos.coerceAtLeast(0))
+        if (timeshifted) {
+            val source = HlsMediaSource.Factory(dataSource)
+                .setExtractorFactory(DefaultHlsExtractorFactory(extractorTsFlags(), true))
+                .createMediaSource(item.setMimeType(MimeTypes.APPLICATION_M3U8).build())
+            player.setMediaSource(source)
+        } else {
+            player.setMediaSource(factory.createMediaSource(item.build()), startPos.coerceAtLeast(0))
+        }
         player.prepare()
         player.playWhenReady = true
     }
@@ -728,7 +820,8 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         val src = nowPlaying.value ?: return
         val url = currentUrl ?: return
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-            player.seekToDefaultPosition()
+            // Timeshift: paused longer than the buffer keeps, so carry on from the oldest part kept.
+            if (timeshiftOn) player.seekTo(0) else player.seekToDefaultPosition()
             player.prepare()
             return
         }
@@ -828,6 +921,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
 
     /** Saves where the current title got to and tells Plex to stop converting it. */
     private fun endCurrent() {
+        stopTimeshift()
         saveProgress(stopping = true)
         stopProgressSaver()
         val item = (nowPlaying.value as? Source.Vod)?.item
@@ -855,6 +949,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         val dur = durationMs().takeIf { it > 0 } ?: return
         val pos = if (finished) dur else positionMs()
         val item = src.item
+        if (item.kind == "catchup") return // past TV programs don't go in "Continue watching"
         val plexKey = item.plexKey
         val plexServer = item.plexServer
         if (plexKey != null && plexServer != null) {
@@ -885,8 +980,14 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         g.appScope.launch { g.db.progress().upsert(entity) }
     }
 
+    private fun extractorTsFlags(): Int =
+        if (activeFix and FIX_READING != 0) DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES
+        else DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+
     companion object {
         const val FIX_READING = 1
         const val FIX_SOFTWARE = 2
+        /** How far behind the newest part of the timeshift buffer live TV plays (it has to be cut into pieces first). */
+        const val LIVE_TARGET_MS = 4_000L
     }
 }
