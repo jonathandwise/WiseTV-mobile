@@ -42,6 +42,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import com.wisetv.mobile.AppGraph
 import com.wisetv.mobile.L
+import com.wisetv.mobile.data.CatchUp
 import com.wisetv.mobile.data.db.ChannelEntity
 import com.wisetv.mobile.data.db.ProgressEntity
 import kotlinx.coroutines.Job
@@ -94,7 +95,11 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         val subtitles: List<Subtitle> = emptyList(),
         /** Sent with every request for this title (Plex needs its sign-in on each video chunk). */
         val headers: Map<String, String> = emptyMap(),
+        /** A past TV program (catch-up): its channel and times, to ask for it from a later minute. */
+        val catchUp: CatchUpRef? = null,
     )
+
+    data class CatchUpRef(val channelId: Long, val program: CatchUp.Program)
 
     sealed interface Event {
         /** [everywhere]: also worth a pop-up message outside the player (in the guide preview). */
@@ -198,7 +203,12 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     private var autoFixAt = 0L
 
     /** A fix that worked on one channel becomes the starting point for the rest of its playlist. */
-    private fun playlistKey(src: Source?): String? = (src as? Source.Live)?.let { "p${it.channel.playlistId}" }
+    private fun playlistKey(src: Source?): String? = when {
+        src is Source.Live -> "p${src.channel.playlistId}"
+        // Catch-up comes from the same provider in the same form as its live channels: same fixes.
+        src is Source.Vod && src.item.catchUp != null -> "p${src.item.playlistId}"
+        else -> null
+    }
 
     private fun keyFor(src: Source?): String? = when (src) {
         is Source.Live -> "c" + (src.channel.playlistId.toString() + src.channel.url).hashCode().toUInt().toString(36)
@@ -218,6 +228,10 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         g.settings.videoFixes = fixes.entries.joinToString(";") { "${it.key}=${it.value}" }
         L.i("video fix set $key fix=$mask")
         val url = currentUrl ?: return
+        if (catchUpItem != null && !catchUpSeekable()) {
+            jumpCatchUp(positionMs(), forward = false)
+            return
+        }
         val pos = if (currentLive) 0 else player.currentPosition
         player.stop()   // so the video decoder is chosen again
         start(url, currentUa, pos, currentLive, forceHls = hlsActive, isRetry = true)
@@ -484,7 +498,8 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
             return
         }
         L.i("play kind=${item.kind} title=${item.title} [${item.subtitle.orEmpty()}] from=${startPosMs / 1000}s")
-        start(item.url, item.userAgent, startPosMs, live = false)
+        catchUpOffsetMs = 0
+        start(item.url, item.userAgent, if (item.catchUp != null) 0 else startPosMs, live = false)
     }
 
     /**
@@ -613,13 +628,73 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         if (timeshiftOn) L.i("timeshift ${if (player.playWhenReady) "resume" else "pause"} behind=${behindLiveMs() / 1000}s")
     }
 
-    fun positionMs(): Long = if (casting) g.cast.positionMs() else player.currentPosition
-    fun durationMs(): Long = if (casting) g.cast.durationMs() else player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+    /** Position in what's playing, in ms (for catch-up, from the start of the program). */
+    fun positionMs(): Long = when {
+        casting -> g.cast.positionMs()
+        catchUpItem != null -> catchUpOffsetMs + player.currentPosition
+        else -> player.currentPosition
+    }
+
+    /** Length of what's playing in ms, 0 if unknown (for catch-up, the program's length). */
+    fun durationMs(): Long = when {
+        casting -> g.cast.durationMs()
+        else -> catchUpItem?.catchUp?.program?.let { it.stop - it.start }
+            ?: player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+    }
 
     fun seekTo(ms: Long) {
         val target = ms.coerceAtLeast(0)
-        if (casting) g.cast.seek(target) else player.seekTo(target)
+        when {
+            casting -> g.cast.seek(target)
+            catchUpItem != null -> {
+                val inStream = target - catchUpOffsetMs
+                if (catchUpSeekable() && inStream >= 0 && inStream <= player.duration) player.seekTo(inStream)
+                else jumpCatchUp(target, forward = target > positionMs())
+            }
+            else -> player.seekTo(target)
+        }
     }
+
+    // ---------------------------------------------------------------- catch-up
+    /** Where the current catch-up stream starts within its program, in ms (a whole number of minutes). */
+    private var catchUpOffsetMs = 0L
+    private val catchUpItem: VodPlayable? get() = (nowPlaying.value as? Source.Vod)?.item?.takeIf { it.catchUp != null }
+
+    /**
+     * Catch-up: providers send a program as a stream that can't be jumped in (the player would start
+     * it over), so a jump asks the provider for the program from a later minute instead: forward
+     * jumps go to the next whole minute, back jumps to the one before.
+     */
+    private fun jumpCatchUp(targetMs: Long, forward: Boolean) {
+        val item = catchUpItem ?: return
+        val ref = item.catchUp ?: return
+        val dur = ref.program.stop - ref.program.start
+        val lastMinute = ((dur - 1) / 60_000).toInt().coerceAtLeast(0)
+        var minute = (if (forward) (targetMs + 59_999) / 60_000 else targetMs / 60_000).toInt().coerceIn(0, lastMinute)
+        if (forward && minute * 60_000L <= catchUpOffsetMs + player.currentPosition) minute = (minute + 1).coerceAtMost(lastMinute)
+        val ua = currentUa
+        player.stop()
+        catchUpOffsetMs = minute * 60_000L
+        L.i("catchup jump to=${targetMs / 1000}s minute=$minute")
+        g.appScope.launch {
+            try {
+                val ch = g.db.channels().get(ref.channelId) ?: return@launch
+                val pl = g.db.playlists().get(ch.playlistId) ?: return@launch
+                val ext = if (g.settings.liveFormat == "m3u8") "m3u8" else "ts"
+                val url = g.catchUp.urlFor(pl, ch, ref.program, ext, minute)
+                main.post { if (catchUpItem?.key == item.key) start(url, ua, 0, live = false) }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                L.i("catchup jump failed: ${e.message}")
+                events.tryEmit(Event.Error(e.message ?: "Catch-up didn't work"))
+            }
+        }
+    }
+
+    /** Can the current catch-up stream itself be jumped in (some providers allow it)? */
+    private fun catchUpSeekable(): Boolean =
+        player.isCurrentMediaItemSeekable && player.duration != C.TIME_UNSET && player.duration > 0
+
 
     // ---------------------------------------------------------------- Chromecast hand-over
 

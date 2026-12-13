@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+- Catch-up: skipping ahead and back now works. Your provider can't jump inside a past program, so WiseTV asks it for the program from the minute you jump to (jumps land on whole minutes)
+- Catch-up starts with the same stream settings your provider's live channels need, so it no longer freezes at the start
+
 ## 1.2.1
 - Fixed: scrolling far down a channel's Catch-up list could close the app (some providers list a program twice)
 

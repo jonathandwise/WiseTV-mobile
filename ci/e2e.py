@@ -407,6 +407,25 @@ def run():
             sh(f"adb shell input tap {rows[3]['x']} {rows[3]['y']}")
             check("an older program plays", wait_log(r"play catchup channel=News One HD", 20, m) and wait_log(r"player state=READY live=false", 45, m))
             time.sleep(3)
+            # The provider's catch-up stream can't be jumped in: skipping ahead asks for the program from
+            # a later minute. Paused, the controls stay up long enough to find the button.
+            sh("adb shell input keyevent KEYCODE_MEDIA_PAUSE")
+            time.sleep(1)
+            fwd = find(desc="Forward 10 seconds", timeout=3)
+            if not fwd:
+                sh(f"adb shell input tap {int(cw * 0.82)} {int(ch * 0.45)}")
+                time.sleep(0.5)
+                fwd = find(desc="Forward 10 seconds", timeout=5)
+            before = len(re.findall(r"catchup stream=1 .* ok=True", server_log()))
+            m = mark()
+            if fwd:
+                sh(f"adb shell input tap {fwd['x']} {fwd['y']}")
+            check("skipping ahead in catch-up asks for the program from the next minute",
+                  wait_log(r"catchup jump to=\d+s minute=1\b", 10, m) and wait_log(r"player state=READY live=false", 30, m))
+            check("and the provider has it", len(re.findall(r"catchup stream=1 .* ok=True", server_log())) > before)
+            check("no playback error while jumping in catch-up", not last_log(r"player error", m))
+            time.sleep(2)
+            shot("catchup-jumped")
             key(BACK)
             time.sleep(1.5)
         key(BACK)

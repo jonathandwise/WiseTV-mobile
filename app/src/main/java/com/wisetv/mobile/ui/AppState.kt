@@ -155,6 +155,7 @@ class AppState(val g: AppGraph, val scope: CoroutineScope) {
                     url = url,
                     poster = ch.logo,
                     userAgent = pl.userAgent.ifBlank { null },
+                    catchUp = PlaybackManager.CatchUpRef(ch.id, program),
                 )
                 com.wisetv.mobile.L.i("play catchup channel=${ch.name} title=${program.title}")
                 g.playback.setQueue(listOf(item), 0)

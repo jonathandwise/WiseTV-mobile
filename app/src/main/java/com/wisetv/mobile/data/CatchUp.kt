@@ -49,7 +49,7 @@ class CatchUp(private val http: Http) {
      * The catch-up address for [program] on [ch], after checking which address style the server takes.
      * Throws with a plain-language reason when the provider doesn't have it.
      */
-    suspend fun urlFor(pl: PlaylistEntity, ch: ChannelEntity, program: Program, ext: String): String = withContext(Dispatchers.IO) {
+    suspend fun urlFor(pl: PlaylistEntity, ch: ChannelEntity, program: Program, ext: String, offsetMinutes: Int = 0): String = withContext(Dispatchers.IO) {
         val api = api(pl)
         var start = program.serverStart?.let { fromServerText(it) }
         if (start == null) {
@@ -58,7 +58,19 @@ class CatchUp(private val http: Http) {
                 .getOrNull()?.let { fromServerText(it) }
         }
         if (start == null) start = inZone(program.start, pl.serverTimezone)
-        val minutes = ((program.stop - program.start + 59_999) / 60_000).toInt().coerceAtLeast(1)
+        val total = ((program.stop - program.start + 59_999) / 60_000).toInt().coerceAtLeast(1)
+        // A jump within a program: the provider's streams can't be jumped in, so ask for one that starts later.
+        val offset = offsetMinutes.coerceIn(0, total - 1)
+        if (offset > 0) start = shift(start, offset)
+        val minutes = total - offset
+        styles[pl.id]?.let { php ->
+            // The style is known: no test request, which a provider allowing one connection may refuse
+            // for a moment after the previous stream closed (the player's retries cover that).
+            if (offset > 0) {
+                L.i("catchup channel=${ch.name} start=$start minutes=$minutes style=${if (php) "php" else "path"} jump=${offset}min")
+                return@withContext api.catchUpUrl(ch.streamKey, start, minutes, ext, php)
+            }
+        }
         for (php in listOf(false, true)) {
             val url = api.catchUpUrl(ch.streamKey, start, minutes, ext, php)
             try {
@@ -66,6 +78,7 @@ class CatchUp(private val http: Http) {
                 val req = http.request(url, pl.userAgent.ifBlank { null }).newBuilder().header("Range", "bytes=0-1").build()
                 val code = http.api.newCall(req).execute().use { it.code }
                 if (code in 200..399) {
+                    styles[pl.id] = php
                     L.i("catchup channel=${ch.name} start=$start minutes=$minutes style=${if (php) "php" else "path"}")
                     return@withContext url
                 }
@@ -77,8 +90,18 @@ class CatchUp(private val http: Http) {
         throw IOException("Your provider didn't have this program. It may be older than the channel's catch-up, or not saved.")
     }
 
+    /** Which address style each playlist's server takes (true: timeshift.php), once a test request found it. */
+    private val styles = java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
+
     companion object {
         const val DAY = 24 * 60 * 60_000L
+
+        /** "YYYY-MM-DD:HH-MM" moved on by [minutes] (plain clock arithmetic in the server's own time). */
+        fun shift(text: String, minutes: Int): String {
+            val f = SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+            val t = f.parse(text) ?: return text
+            return f.format(java.util.Date(t.time + minutes * 60_000L))
+        }
 
         /** Can [program] (start/stop) be watched from the start through catch-up on [ch]? */
         fun canWatch(ch: ChannelEntity?, start: Long?, now: Long = System.currentTimeMillis()): Boolean =

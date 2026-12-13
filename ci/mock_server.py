@@ -206,8 +206,11 @@ def catchup_ok(sid, start_text, duration):
     if sid not in ARCHIVE or duration <= 0:
         return False
     now = datetime.now(timezone.utc)
-    starts = [s for s, _, _, _ in schedule(sid, now - timedelta(days=ARCHIVE[sid]), now)]
-    return start in starts
+    # A program's own start, or a later minute within it with the rest of its length (a jump).
+    for s, e, _, _ in schedule(sid, now - timedelta(days=ARCHIVE[sid]), now):
+        if s <= start < e and start + timedelta(minutes=duration) <= e + timedelta(minutes=1) and start <= now:
+            return True
+    return False
 
 
 def api(q, host):
@@ -363,7 +366,7 @@ class Handler(BaseHTTPRequestHandler):
                 log(f"catchup stream={sid} start={start} minutes={duration} ok={ok}")
                 if not ok:
                     return self.send_bytes(b"no such program in the archive", "text/plain", 404)
-                return self.send_file(LIVE_TS, "video/mp2t")
+                return self.catchup_stream()
             if path.startswith("/movie/") or path.startswith("/series/"):
                 return self.send_file(os.path.join(MEDIA, "movie.mp4"), "video/mp4")
             self.send_bytes(b"not found", "text/plain", 404)
@@ -468,6 +471,27 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 self.wfile.write(chunk)
                 left -= len(chunk)
+
+    def catchup_stream(self):
+        """A past program as real providers send it: one stream with no length that can't be jumped in
+        (a Range header is ignored), a little faster than real time."""
+        self.send_response(200)
+        self.send_header("Content-Type", "video/mp2t")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        size = os.path.getsize(LIVE_TS)
+        rate = size / LIVE_SECONDS * 3
+        began, sent = time.time(), 0
+        with open(LIVE_TS, "rb") as f:
+            while True:
+                if sent >= rate * 3 + (time.time() - began) * rate:
+                    time.sleep(0.05)
+                    continue
+                chunk = f.read(64 * 1024)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                sent += len(chunk)
 
     def live_ts(self, sid):
         global live_active
