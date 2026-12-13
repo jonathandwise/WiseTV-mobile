@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.1
+- Fixed: scrolling far down a channel's Catch-up list could close the app (some providers list a program twice)
+
 ## 1.2.0
 - Pause and rewind live TV (timeshift): the channel you're watching is kept on the phone for the last 30 minutes. Pause, go back or ahead 10 seconds, drag the bar, or tap LIVE to catch up. Change the length or turn it off in Settings → Playback.
 - Catch-up: on channels whose provider keeps past programs (marked ↺), "Watch from the start" plays the program on now from its beginning, and "Catch-up" lists the past days' programs to watch. Find both by pressing and holding a channel, or in the player options.

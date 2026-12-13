@@ -189,6 +189,9 @@ def epg_listings(sid):
             # Programs that have started (and aren't older than the archive) can be watched again.
             "has_archive": 1 if days and now - timedelta(days=days) <= start <= now else 0,
         })
+        if i % 7 == 0:
+            # Real providers often list a program twice (from two guide sources), with another id.
+            rows.append(dict(rows[-1], id=f"{i}b", description=b64(title)))
     return {"epg_listings": rows}
 
 

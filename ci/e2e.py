@@ -387,6 +387,20 @@ def run():
         check("catch-up list shows the past days' programs", n > 50, f"({n})")
         time.sleep(2)
         shot("catchup-list")
+        # Fling well down the list (days back), past programs the provider lists twice, and back up.
+        pid = sh(f"adb shell pidof {PKG}").strip()
+        w, h = screen_size()
+        for _ in range(8):
+            sh(f"adb shell input swipe {w // 2} {int(h * 0.8)} {w // 2} {int(h * 0.2)} 150")
+            time.sleep(0.4)
+        time.sleep(1)
+        shot("catchup-list-scrolled")
+        check("scrolling the catch-up list down days of programs keeps WiseTV running",
+              pid and sh(f"adb shell pidof {PKG}").strip() == pid, f"(pid {pid})")
+        for _ in range(10):
+            sh(f"adb shell input swipe {w // 2} {int(h * 0.2)} {w // 2} {int(h * 0.8)} 150")
+            time.sleep(0.3)
+        time.sleep(1)
         rows = [nd for nd in nodes() if nd.get("text", "").endswith(" min")]
         if len(rows) > 3:
             m = mark()

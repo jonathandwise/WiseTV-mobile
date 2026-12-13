@@ -66,7 +66,7 @@ fun CatchUpScreen(app: AppState, channelId: Long) {
             list == null -> Spinner(Modifier.align(Alignment.CenterHorizontally).padding(top = 60.dp))
             list.isEmpty() -> CenterMessage("No past programs", "Your provider has no past programs for this channel right now.")
             ch != null -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                itemsIndexed(list, key = { _, p -> p.start }) { i, p ->
+                itemsIndexed(list, key = { i, p -> "$i:${p.start}" }) { i, p -> // unique even if a provider repeats a start time
                     val newDay = i == 0 || Fmt.day(list[i - 1].start) != Fmt.day(p.start)
                     Column {
                         if (newDay) {

@@ -36,7 +36,10 @@ class CatchUp(private val http: Http) {
         val oldest = now - ch.archiveDays * DAY
         val rows = api(pl).listings(ch.streamKey)
             .filter { it.hasArchive && it.start <= now && it.start >= oldest }
-            .sortedByDescending { it.start }
+            // Providers often list a program twice (two guide sources): keep one per start time,
+            // the one with the fuller description.
+            .sortedWith(compareByDescending<XtreamApi.Listing> { it.start }.thenByDescending { it.description.length })
+            .distinctBy { it.start }
             .map { Program(it.title, it.description, it.start, it.stop, it.serverStart) }
         cache[key] = Cached(System.currentTimeMillis(), rows)
         rows
