@@ -57,7 +57,7 @@ Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0). 
 | Chromecast | n/a | n/a | ✓ | |
 | Background audio | n/a | n/a | ✓ | |
 | Timeshift: pause and rewind live TV (30 min by default, Settings > Playback) | ✓ | ✓ | ✓ | Where it's kept: Fire TV in the network folder (hidden `.wisetv-timeshift` folder), up to 10 min on the Fire Stick if it isn't set up or can't be reached; Windows on the PC's disk (mpv's disk cache); Phone on the phone. Fire TV and Phone share `TsSegmenter`/`TimeshiftBuffer`/`StreamCapture` (Fire TV `rec/`, Phone `timeshift/`). MPEG-TS streams only on Fire TV and Phone (others play directly) |
-| Catch-up (Xtream archive): "Watch from the start", list of past programs, ↺ on channels | ✓ | ✓ | ✓ | Start time in the provider's own time zone (from its listings). Menus list catch-up after the recording entries |
+| Catch-up (Xtream archive): "Watch from the start", list of past programs, ↺ on channels | ✓ | ✓ | ✓ | Start time in the provider's own time zone (from its listings). Menus list catch-up after the recording entries. Providers send catch-up as a stream that can't be jumped in, so a jump asks for the program from a later whole minute (Windows seeks exactly within what mpv already holds). Catch-up starts with the playlist's learned live stream fix |
 
 ## Movies, series, search and Plex
 
