@@ -287,7 +287,7 @@ def run():
     check("back to live", wait_log(r"timeshift live", 10, m2))
     shot("timeshift-bar")
     check("no playback error while rewinding and going back to live", not last_log(r"player error", m))
-    time.sleep(2)
+    time.sleep(6)   # the controls hide again, so the swipe below lands on the picture and not on the timeshift bar
 
     step("swipe up: next channel (HLS)")
     m = mark()
