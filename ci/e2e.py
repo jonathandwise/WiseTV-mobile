@@ -307,12 +307,18 @@ def run():
         time.sleep(1.5)
         shot("channel-panel")
         key(BACK)
+    # Paused, the controls stay up: while playing they hide before a screen dump is done.
+    sh("adb shell input keyevent KEYCODE_MEDIA_PAUSE")
+    time.sleep(1)
     opened = False
     for _ in range(3):
-        if not find(desc="Options", timeout=2):
+        n = find(desc="Options", timeout=3)
+        if not n:
             sh(f"adb shell input tap {int(cw * 0.82)} {int(ch * 0.45)}")
-            time.sleep(0.8)
-        tap(desc="Options", timeout=3)
+            time.sleep(0.5)
+            n = find(desc="Options", timeout=4)
+        if n:
+            sh(f"adb shell input tap {n['x']} {n['y']}")
         if find("Audio", timeout=4) or find("Picture size", timeout=1):
             opened = True
             break
@@ -328,6 +334,8 @@ def run():
         else:
             check("Stream info is in the player options", False)
         key(BACK)
+    sh("adb shell input keyevent KEYCODE_MEDIA_PLAY")
+    time.sleep(1)
     check("video decoder is logged", any("video decoder" in l for l in app_log()))
 
     step("background audio")
