@@ -280,7 +280,7 @@ def run():
         sh(f"adb shell input tap {back10['x']} {back10['y']}")
     line = wait_log(r"timeshift seek by=-10s behind=\d+s", 10, m)
     behind2 = int(re.search(r"behind=(\d+)s", line).group(1)) if line else 0
-    check("rewind 10 seconds", behind2 >= behind + 5, f"({behind2} s behind)")
+    check("rewind 10 seconds, and the time behind live held steady meanwhile", behind2 == behind + 10, f"({behind} s → {behind2} s behind)")
     m2 = mark()
     if live_btn:
         sh(f"adb shell input tap {live_btn['x']} {live_btn['y']}")   # still up after the rewind

@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -415,18 +414,6 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
                     }
                 }
             }
-        }
-
-        // Behind live with the controls hidden: say so in a corner.
-        if (timeshiftOn && behindMs > 0 && !controls) {
-            Text(
-                "${Fmt.clock(behindMs)} behind live",
-                fontSize = 12.sp,
-                color = Color.White,
-                // No accessibility updates every second (TalkBack would keep announcing it).
-                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 12.dp, end = 16.dp).clearAndSetSemantics {}
-                    .background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
-            )
         }
 
         if (upNext > 0) {

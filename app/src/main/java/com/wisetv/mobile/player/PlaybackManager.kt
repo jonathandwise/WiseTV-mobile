@@ -388,6 +388,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     val timeshiftOn: Boolean get() = timeshift != null && currentLive && !casting
 
     private fun stopTimeshift() {
+        shiftAnchor = null
         main.removeCallbacks(timeshiftWatch)
         timeshift?.stop()
         timeshift = null
@@ -409,12 +410,33 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         }
     }
 
-    /** How far behind live the picture is, in ms (0 at live). */
+    /**
+     * How far behind live the picture is, set when someone pauses, rewinds or skips, and held there:
+     * measured from the buffer it would wobble by a few seconds as the buffer's list refreshes, and a
+     * display of it would come and go. Null at live.
+     */
+    private class ShiftAnchor(val behindMs: Long, val atMs: Long, val paused: Boolean)
+    private var shiftAnchor: ShiftAnchor? = null
+
+    private fun setShiftAnchor(behindMs: Long, paused: Boolean) {
+        shiftAnchor = if (!paused && behindMs < 1_500) null else ShiftAnchor(behindMs.coerceAtLeast(0), android.os.SystemClock.elapsedRealtime(), paused)
+    }
+
+    /** How far behind live the picture is, in whole seconds' worth of ms (0 at live). */
     fun behindLiveMs(): Long {
         if (!timeshiftOn) return 0
-        val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return 0
-        val behind = dur - player.currentPosition - LIVE_TARGET_MS
-        return if (behind < 2_500) 0 else behind
+        val paused = !player.playWhenReady
+        var a = shiftAnchor
+        if (a == null || a.paused != paused) {
+            // Paused or resumed some other way (a media key, the notification): carry on from here.
+            val held = a?.let { it.behindMs + if (it.paused) android.os.SystemClock.elapsedRealtime() - it.atMs else 0 } ?: 0
+            if (a != null || paused) setShiftAnchor(held, paused)
+            a = shiftAnchor ?: return 0
+        }
+        var ms = a.behindMs + if (a.paused) android.os.SystemClock.elapsedRealtime() - a.atMs else 0
+        val kept = timeshiftKeptMs()
+        if (kept > 0) ms = ms.coerceAtMost(kept)
+        return ms / 1000 * 1000
     }
 
     /** How much can be rewound into, in ms. */
@@ -425,7 +447,13 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         if (!timeshiftOn) return
         val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
         val target = player.currentPosition + deltaMs
-        if (target >= dur - LIVE_TARGET_MS - 1_500) toLive() else player.seekTo(target.coerceAtLeast(0))
+        val behind = behindLiveMs() - deltaMs + if (target < 0) target else 0
+        if (deltaMs > 0 && (behind < 1_500 || target >= dur - LIVE_TARGET_MS)) {
+            toLive()
+        } else {
+            player.seekTo(target.coerceAtLeast(0))
+            setShiftAnchor(behind, paused = !player.playWhenReady)
+        }
         L.i("timeshift seek by=${deltaMs / 1000}s behind=${behindLiveMs() / 1000}s")
     }
 
@@ -433,12 +461,19 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     fun seekLiveFraction(f: Float) {
         if (!timeshiftOn) return
         val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
-        if (f >= 0.99f) toLive() else player.seekTo((dur * f).toLong().coerceIn(0, dur - LIVE_TARGET_MS))
+        if (f >= 0.99f) {
+            toLive()
+        } else {
+            val target = (dur * f).toLong().coerceIn(0, dur - LIVE_TARGET_MS)
+            player.seekTo(target)
+            setShiftAnchor(dur - target - LIVE_TARGET_MS, paused = !player.playWhenReady)
+        }
     }
 
     /** Back to the live picture. */
     fun toLive() {
         if (!timeshiftOn) return
+        shiftAnchor = null
         player.seekToDefaultPosition()
         player.playWhenReady = true
         L.i("timeshift live")
@@ -623,9 +658,13 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
             currentUrl?.let { start(it, currentUa, if (currentLive) 0 else player.currentPosition, currentLive, forceHls = hlsActive, isRetry = true) }
             return
         }
+        val behindWhenToggled = behindLiveMs()
         player.playWhenReady = !player.playWhenReady
         // With timeshift, live TV keeps being saved while paused.
-        if (timeshiftOn) L.i("timeshift ${if (player.playWhenReady) "resume" else "pause"} behind=${behindLiveMs() / 1000}s")
+        if (timeshiftOn) {
+            setShiftAnchor(behindWhenToggled, paused = !player.playWhenReady)
+            L.i("timeshift ${if (player.playWhenReady) "resume" else "pause"} behind=${behindLiveMs() / 1000}s")
+        }
     }
 
     /** Position in what's playing, in ms (for catch-up, from the start of the program). */
@@ -896,7 +935,12 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         val url = currentUrl ?: return
         if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             // Timeshift: paused longer than the buffer keeps, so carry on from the oldest part kept.
-            if (timeshiftOn) player.seekTo(0) else player.seekToDefaultPosition()
+            if (timeshiftOn) {
+                player.seekTo(0)
+                setShiftAnchor(timeshiftKeptMs() - LIVE_TARGET_MS, paused = !player.playWhenReady)
+            } else {
+                player.seekToDefaultPosition()
+            }
             player.prepare()
             return
         }

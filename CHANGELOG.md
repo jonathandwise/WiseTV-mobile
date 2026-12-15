@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.3
+- The "behind live" label no longer pops up in the corner. How far behind live you are shows on the timeshift bar with the controls. It is now set when you pause or rewind and stays put, instead of flickering
+
 ## 1.2.2
 - Catch-up: skipping ahead and back now works. Your provider can't jump inside a past program, so WiseTV asks it for the program from the minute you jump to (jumps land on whole minutes)
 - Catch-up starts with the same stream settings your provider's live channels need, so it no longer freezes at the start
