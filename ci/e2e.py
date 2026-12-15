@@ -298,18 +298,24 @@ def run():
     shot("player-hls-channel")
 
     step("controls: channel list and options")
-    sh(f"adb shell input tap {int(cw * 0.82)} {int(ch * 0.45)}")
-    time.sleep(1)
-    if not find("Channels", timeout=3):
-        sh(f"adb shell input tap {int(cw * 0.82)} {int(ch * 0.45)}")
-    shot("player-controls-2")
-    if tap("Channels", timeout=5):
-        time.sleep(1.5)
-        shot("channel-panel")
-        key(BACK)
-    # Paused, the controls stay up: while playing they hide before a screen dump is done.
+    # Paused, the controls stay up: while playing they hide before a screen dump is done, and a tap
+    # by name then misses. So: pause, find each control, and tap it where the dump found it.
     sh("adb shell input keyevent KEYCODE_MEDIA_PAUSE")
     time.sleep(1)
+    chan = find("Channels", timeout=3)
+    if not chan:
+        sh(f"adb shell input tap {int(cw * 0.82)} {int(ch * 0.45)}")
+        time.sleep(0.5)
+        chan = find("Channels", timeout=4)
+    shot("player-controls-2")
+    if chan:
+        sh(f"adb shell input tap {chan['x']} {chan['y']}")
+        time.sleep(1.5)
+        shot("channel-panel")
+        # Close the panel only if it opened: Back with no panel open leaves the player.
+        if find("News One HD", exact=False, timeout=3):
+            key(BACK)
+            time.sleep(1)
     opened = False
     for _ in range(3):
         n = find(desc="Options", timeout=3)
