@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.5
+- Live HLS channels no longer repeat or skip a few seconds in timeshift when the connection drops
+- "Update now" for a playlist carries on if you leave the screen
+- Going back from channel groups now loads the guide for groups you just turned on, the same as Done
+- Stream info shows the audio decoder's name (it was always blank)
+- Usernames and passwords with characters like / ? # % or spaces now work for playing channels, movies and series
+- If a newer update comes out while an older one is waiting to be installed, you get the newer one
+
 ## 1.2.4
 - Changing channels no longer freezes the screen for a moment
 - Timeshift works on channels whose provider leaves out some stream markers (these got stuck loading), and a channel that can't be timeshifted now plays directly
