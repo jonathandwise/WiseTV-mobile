@@ -9,6 +9,7 @@ refuses a second simultaneous live stream.
 import base64
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -23,10 +24,33 @@ T0 = time.time()
 HLS_SEG = 4
 LIVE_TS = os.path.join(MEDIA, "live.ts")
 LIVE_SECONDS = float(os.environ.get("LIVE_SECONDS", "420"))
+SHOW_TS = os.path.join(MEDIA, "show.ts")  # an hour long, for catch-up streams that say how long they are
+SHOW_MINUTES = 60
 
 live_lock = threading.Lock()
 live_active = 0
 state = {"pin_polls": 0, "update_on": False}
+
+# How the pretend provider answers catch-up requests, set by the test with /test/catchup?...:
+#   length=1   the stream says how long it is and can be read from any byte (Range), as some providers do
+#   delay=S    S seconds pass before anything is sent
+#   stall=N    the next N requests are accepted, but nothing is ever sent
+#   refuse=N   the next N requests are refused (the previous stream still counts as a connection)
+#   stuck=N    the next N requests for a later part of a stream (Range) never get any data
+#   cut=N      the next N streams go quiet for good after a few seconds
+#   end=N      the next N streams end after a few seconds, long before the program does
+CATCHUP_USUAL = {"length": 0, "delay": 0.0, "stall": 0, "refuse": 0, "stuck": 0, "cut": 0, "end": 0}
+catchup_mode = dict(CATCHUP_USUAL)
+catchup_lock = threading.Lock()
+
+
+def catchup_take(what):
+    """Uses up one of the test's "next N requests" faults; true if there was one left."""
+    with catchup_lock:
+        if catchup_mode[what] <= 0:
+            return False
+        catchup_mode[what] -= 1
+        return True
 
 # ---------------------------------------------------------------- pretend Plex
 PLEX_TOKEN = "plex-account-token"
@@ -209,7 +233,8 @@ def catchup_ok(sid, start_text, duration):
     # A program's own start, or a later minute within it with the rest of its length (a jump).
     for s, e, _, _ in schedule(sid, now - timedelta(days=ARCHIVE[sid]), now):
         if s <= start < e and start + timedelta(minutes=duration) <= e + timedelta(minutes=1) and start <= now:
-            return True
+            # A program still on is saved minute by minute: its newest minute isn't there yet.
+            return start == s or start <= now - timedelta(minutes=1)
     return False
 
 
@@ -355,6 +380,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_bytes(self.hls_playlist(), "application/vnd.apple.mpegurl")
             if path.startswith("/hls/"):
                 return self.send_file(os.path.join(MEDIA, "hls", os.path.basename(path)), "video/mp2t")
+            if path == "/test/catchup":
+                with catchup_lock:
+                    catchup_mode.update(CATCHUP_USUAL)
+                    catchup_mode.update({k: type(CATCHUP_USUAL[k])(v[0]) for k, v in q.items() if k in CATCHUP_USUAL})
+                log(f"catchup from now on: {catchup_mode}")
+                return self.send_bytes(b"ok", "text/plain")
             if path.startswith("/timeshift/") or path == "/streaming/timeshift.php":
                 # /timeshift/<user>/<pass>/<minutes>/<YYYY-MM-DD:HH-MM>/<stream>.ts, or timeshift.php?stream=&start=&duration=
                 if path.startswith("/timeshift/"):
@@ -366,6 +397,18 @@ class Handler(BaseHTTPRequestHandler):
                 log(f"catchup stream={sid} start={start} minutes={duration} ok={ok}")
                 if not ok:
                     return self.send_bytes(b"no such program in the archive", "text/plain", 404)
+                rng = self.headers.get("Range", "")
+                later = rng.startswith("bytes=") and not rng.startswith("bytes=0-")
+                if catchup_take("refuse"):
+                    log("catchup REFUSED (connection limit)")
+                    return self.send_bytes(b"max connections", "text/plain", 403)
+                if (later and catchup_take("stuck")) or catchup_take("stall"):
+                    log(f"catchup accepted but nothing is sent {rng}")
+                    return self.hang()
+                if catchup_mode["delay"] > 0:
+                    time.sleep(catchup_mode["delay"])
+                if catchup_mode["length"]:
+                    return self.catchup_with_length(int(duration), rng)
                 return self.catchup_stream()
             if path.startswith("/movie/") or path.startswith("/series/"):
                 return self.send_file(os.path.join(MEDIA, "movie.mp4"), "video/mp4")
@@ -472,6 +515,48 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(chunk)
                 left -= len(chunk)
 
+    def hang(self):
+        """Sends nothing (more) until the player hangs up, or two minutes pass."""
+        self.connection.settimeout(120)
+        try:
+            self.connection.recv(1)
+        except OSError:
+            pass
+
+    def catchup_with_length(self, minutes, rng):
+        """A past program from a provider that says how long the stream is and takes Range requests."""
+        size = os.path.getsize(SHOW_TS)
+        at = lambda m: int(size * min(m, SHOW_MINUTES) / SHOW_MINUTES) // 188 * 188
+        first = at(max(0, SHOW_MINUTES - minutes))  # (a later start asks for fewer minutes)
+        length = size - first
+        m = re.match(r"bytes=(\d+)-(\d*)$", rng)
+        a, b = (int(m[1]), int(m[2]) if m[2] else length - 1) if m else (0, length - 1)
+        b = min(b, length - 1)
+        if a > b:
+            return self.send_bytes(b"", "text/plain", 416)
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", "video/mp2t")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(b - a + 1))
+        if m:
+            self.send_header("Content-Range", f"bytes {a}-{b}/{length}")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        rate = size / (SHOW_MINUTES * 60) * 3  # like the other one: a little faster than real time
+        began, sent, left = time.time(), 0, b - a + 1
+        with open(SHOW_TS, "rb") as f:
+            f.seek(first + a)
+            while left > 0:
+                if sent >= rate * 5 + (time.time() - began) * rate:
+                    time.sleep(0.05)
+                    continue
+                chunk = f.read(min(32 * 1024, left))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                sent += len(chunk)
+                left -= len(chunk)
+
     def catchup_stream(self):
         """A past program as real providers send it: one stream with no length that can't be jumped in
         (a Range header is ignored), a little faster than real time."""
@@ -482,8 +567,15 @@ class Handler(BaseHTTPRequestHandler):
         size = os.path.getsize(LIVE_TS)
         rate = size / LIVE_SECONDS * 3
         began, sent = time.time(), 0
+        cut, end = catchup_take("cut"), catchup_take("end")
         with open(LIVE_TS, "rb") as f:
             while True:
+                if cut and time.time() - began > 5:
+                    log("catchup stream cut off")
+                    return self.hang()
+                if end and time.time() - began > 5:
+                    log("catchup stream ended early")
+                    break
                 if sent >= rate * 3 + (time.time() - began) * rate:
                     time.sleep(0.05)
                     continue

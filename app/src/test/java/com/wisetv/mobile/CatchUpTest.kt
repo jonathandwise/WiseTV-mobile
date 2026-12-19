@@ -36,4 +36,34 @@ class CatchUpTest {
         for (status in listOf(401, 403, 429)) assertTrue(CatchUp.problem(status).contains("connection limit"))
         for (status in listOf(0, 404, 500)) assertTrue(CatchUp.problem(status).contains("didn't have this program"))
     }
+
+    @Test fun jumpsGoToAMinuteTheProviderHas() {
+        val start = 1765396800000L
+        val stop = start + 30 * 60_000
+        val later = stop + CatchUp.DAY
+        fun jump(from: Int, to: Int, now: Long = later) = CatchUp.jumpMinute(from * 1000L, to * 1000L, start, stop, now)
+        assertEquals(1, jump(5, 15))            // forward: the next whole minute
+        assertEquals(11, jump(600, 660))        // exactly on a minute
+        assertEquals(12, jump(660, 661))
+        assertEquals(10, jump(660, 655))        // back: the minute it's in
+        assertEquals(0, jump(30, -30))
+        assertEquals(10, jump(635, 635))        // staying: asks for the same minute again
+        assertEquals(29, jump(600, 1800))       // not past the end
+        assertNull(jump(1750, 1790))            // in the last minute there's nothing further on (and it doesn't go back)
+    }
+
+    @Test fun jumpsStopAtWhatIsSavedOfAProgramStillOn() {
+        val start = 1765396800000L
+        val stop = start + 60 * 60_000
+        fun jump(from: Int, to: Int, onFor: Int) = CatchUp.jumpMinute(from * 1000L, to * 1000L, start, stop, start + onFor * 1000L)
+        assertEquals(18, jump(60, 3500, 20 * 60 - 1)) // 19:59 in: minute 18 is the last whole one saved
+        assertEquals(19, jump(60, 3500, 20 * 60))
+        assertNull(jump(19 * 60, 3500, 20 * 60))
+        assertEquals(0, jump(5, 5, 20))
+    }
+
+    @Test fun aJumpThatFailsIsNotCalledAMissingProgram() {
+        assertTrue(CatchUp.problem(404, jumped = true).contains("isn't sending this part"))
+        assertTrue(CatchUp.problem(403, jumped = true).contains("connection limit"))
+    }
 }

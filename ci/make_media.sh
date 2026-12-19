@@ -13,6 +13,11 @@ $FF -f lavfi -i "testsrc2=size=854x480:rate=25" -f lavfi -i "sine=frequency=440:
 # The same thing cut into HLS segments.
 $FF -i "$OUT/live.ts" -c copy -f hls -hls_time 4 -hls_list_size 0 -hls_segment_filename "$OUT/hls/seg%05d.ts" "$OUT/hls/vod.m3u8"
 
+# An hour-long past program (small and light), for catch-up streams that say how long they are.
+$FF -f lavfi -i "testsrc2=size=320x180:rate=5" -f lavfi -i "sine=frequency=330:sample_rate=48000" -t 3600 \
+  -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v 60k -maxrate 60k -bufsize 120k -g 10 -bf 0 \
+  -c:a aac -b:a 32k -ac 1 -f mpegts "$OUT/show.ts"
+
 # A two-minute "movie".
 $FF -f lavfi -i "smptebars=size=1280x720:rate=24" -f lavfi -i "sine=frequency=220:sample_rate=48000" -t 120 \
   -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 48 -c:a aac -movflags +faststart "$OUT/movie.mp4"

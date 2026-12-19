@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+- Catch-up: jumping ahead no longer gets stuck loading. If your provider refuses or goes quiet, WiseTV asks again by itself, and tells you if it really can't get that part (tap Play to try again)
+- Catch-up: if the connection breaks in the middle of a program, it carries on from there instead of going back to where you last jumped, or closing
+- Catch-up: in a program that's still on, jumping ahead stops at the newest part your provider has saved
+
 ## 1.3.0
 - New: back up and restore (Settings, under Playlists). Saves your playlists, favorites, hidden groups and settings in a file on your phone or in your cloud storage, and puts them back from one. A backup also works in WiseTV on a Fire TV or PC, and the other way around. Add a backup password to save your logins too, locked with it
 - New: put your favorite channels in your own order: drag them in Settings > Order of favorites

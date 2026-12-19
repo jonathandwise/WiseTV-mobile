@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 OUT = sys.argv[1]
@@ -177,6 +178,38 @@ def screen_size():
 
 
 # ---------------------------------------------------------------- the test
+
+def provider(**how):
+    """How the pretend provider answers catch-up requests from now on (nothing given: as usual)."""
+    urllib.request.urlopen("http://127.0.0.1:8080/test/catchup?" + urllib.parse.urlencode(how), timeout=10).read()
+
+
+def catch_up_trouble(ahead, ahead_again):
+    """Jumping in a past program (one is playing) when the provider is slow, refuses or goes quiet.
+    `ahead` shows the controls and skips 10 seconds ahead, `ahead_again` does it with the controls still up."""
+    jump, plays = r"catchup jump to=(\d+)s minute=(\d+)", r"player state=READY live=false"
+    minute = lambda line: int(re.search(jump, line).group(2)) if line else -1
+    time.sleep(55)  # some way into the stream
+    provider(delay=7)
+    m = mark()
+    ahead()
+    time.sleep(1.5)
+    ahead_again()
+    wait_log(plays, 40, m)
+    jumps = [minute(l) for l in app_log()[m:] if re.search(jump, l)]
+    check("skipping ahead again while a jump loads moves on one more minute", len(jumps) == 2 and jumps[1] == jumps[0] + 1, f"(minutes {jumps})")
+    shot("catchup-jumped-twice")
+    for how, what, secs in ((dict(stall=2), "the provider goes quiet on is asked for again, and plays", 45),
+                            (dict(refuse=6), "the provider refuses for a moment plays", 40)):
+        time.sleep(6)  # the controls hide again
+        provider(**how)
+        m = mark()
+        ahead()
+        began = time.time()
+        check(f"a jump {what}", wait_log(jump, 10, m) and wait_log(plays, secs, m), f"({time.time() - began:.0f} s)")
+    provider()
+    time.sleep(2)
+
 
 def run():
     step("install and first launch")
@@ -449,6 +482,9 @@ def run():
             check("no playback error while jumping in catch-up", not last_log(r"player error", m))
             time.sleep(2)
             shot("catchup-jumped")
+            if fwd:
+                catch_up_trouble(lambda: (show_controls(), sh(f"adb shell input tap {fwd['x']} {fwd['y']}")),
+                                 lambda: sh(f"adb shell input tap {fwd['x']} {fwd['y']}"))
             key(BACK)
             time.sleep(1.5)
         key(BACK)

@@ -147,6 +147,7 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
     var upNext by remember { mutableIntStateOf(-1) }
 
     var playing by remember { mutableStateOf(true) }
+    var jumping by remember { mutableStateOf(false) } // a catch-up jump whose stream hasn't started yet
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf(0L) }
     var scrubbing by remember { mutableStateOf<Float?>(null) }
@@ -163,7 +164,8 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
     // Poll position and state (works the same while casting).
     LaunchedEffect(src) {
         while (true) {
-            playing = pm.isPlaying || (!g.cast.active.value && pm.player.playWhenReady && pm.player.playbackState != androidx.media3.common.Player.STATE_IDLE)
+            jumping = pm.catchUpJumping
+            playing = pm.isPlaying || jumping || (!g.cast.active.value && pm.player.playWhenReady && pm.player.playbackState != androidx.media3.common.Player.STATE_IDLE)
             pos = pm.positionMs()
             dur = pm.durationMs()
             timeshiftOn = pm.timeshiftOn
@@ -284,7 +286,7 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
                 },
         )
 
-        if (buffering && !casting) Spinner(Modifier.align(Alignment.Center))
+        if ((buffering || jumping) && !casting) Spinner(Modifier.align(Alignment.Center))
 
         gestureHint?.let {
             Text(
