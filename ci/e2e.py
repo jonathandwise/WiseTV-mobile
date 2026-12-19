@@ -83,7 +83,10 @@ def step(title):
 
 def crashed():
     out = sh("adb logcat -d -b crash")
-    return out if PKG in out else ""
+    if PKG in out:
+        return out
+    # "isn't responding" pop-ups are switched off (see run()), so look for WiseTV's own in the log.
+    return sh(f"adb logcat -d -b system | grep 'ANR in {PKG}'")
 
 
 # ---------------------------------------------------------------- finding things on screen
@@ -184,6 +187,11 @@ def run():
     sh("adb shell settings put system accelerometer_rotation 1")
     # Android's one-time "Viewing full screen" tip would swallow the next tap or Back press.
     sh("adb shell settings put secure immersive_mode_confirmations confirmed")
+    # On a slow test machine the emulator's own home screen can stop responding: its pop-up would cover
+    # WiseTV and take every tap. Show none, and close one that's already up by restarting the home screen.
+    sh("adb shell settings put global hide_error_dialogs 1")
+    sh("adb shell am force-stop com.google.android.apps.nexuslauncher")
+    time.sleep(5)
     sh("adb logcat -c")
     sh(f"adb shell am start -n {PKG}/.ui.MainActivity")
     check("app starts on the add-playlist screen", wait_log(r"screen AddPlaylist", 60))
