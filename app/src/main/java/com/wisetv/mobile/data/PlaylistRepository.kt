@@ -319,8 +319,19 @@ class PlaylistRepository(
             val hidden = db.groups().allBlocking(pid, GroupKind.LIVE).filter { it.hidden }.map { it.categoryId }.toHashSet()
             db.groups().deleteBlocking(pid, GroupKind.LIVE)
             db.groups().insertAllBlocking(groups.mapIndexed { i, g -> GroupEntity(pid, GroupKind.LIVE, g, g, g in hidden, i) })
+            // Favorites and hidden channels as they are now: they may have been changed (or put in another
+            // order) while the list was downloading, which can take a minute.
+            val marks = db.channels().markedBlocking(pid).associateBy { it.id }
+            val current = channels.map { c ->
+                if (c.id == 0L) return@map c
+                val m = marks[c.id]
+                val fav = m?.favorite ?: false
+                val order = if (m != null) m.favOrder else c.favOrder
+                val hide = m?.hidden ?: false
+                if (c.favorite == fav && c.favOrder == order && c.hidden == hide) c else c.copy(favorite = fav, favOrder = order, hidden = hide)
+            }
             db.channels().deleteForPlaylistBlocking(pid)
-            channels.chunked(2000).forEach { db.channels().insertAllBlocking(it) }
+            current.chunked(2000).forEach { db.channels().insertAllBlocking(it) }
         }
     }
 

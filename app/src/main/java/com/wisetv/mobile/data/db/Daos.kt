@@ -104,6 +104,19 @@ interface ChannelDao {
     @Query("SELECT COALESCE(MAX(favOrder), 0) FROM channels WHERE playlistId = :pid")
     suspend fun maxFavOrder(pid: Long): Int
 
+    @Query("SELECT * FROM channels WHERE playlistId = :pid AND favorite = 1 ORDER BY favOrder, sortIndex")
+    suspend fun favoritesOnce(pid: Long): List<ChannelEntity>
+
+    @Query("UPDATE channels SET favOrder = :order WHERE id = :id")
+    suspend fun setFavOrder(id: Long, order: Int)
+
+    /** Favorite and hidden channels. */
+    @Query("SELECT * FROM channels WHERE playlistId = :pid AND (favorite = 1 OR hidden = 1)")
+    fun markedBlocking(pid: Long): List<ChannelEntity>
+
+    @Query("UPDATE channels SET favorite = 0, favOrder = 0, hidden = 0 WHERE playlistId = :pid AND (favorite = 1 OR hidden = 1)")
+    suspend fun clearMarks(pid: Long)
+
     @Query("UPDATE channels SET hidden = :hidden WHERE id = :id")
     suspend fun setHidden(id: Long, hidden: Boolean)
 
@@ -188,6 +201,9 @@ interface VodDao {
     @Query("SELECT * FROM vod WHERE playlistId = :pid AND streamId = :sid ORDER BY gen DESC LIMIT 1")
     suspend fun byStreamId(pid: Long, sid: String): VodEntity?
 
+    @Query("SELECT * FROM vod WHERE playlistId = :pid AND gen = :gen AND name IN (:names)")
+    suspend fun byNames(pid: Long, gen: Long, names: List<String>): List<VodEntity>
+
     @Query("SELECT * FROM vod WHERE playlistId = :pid AND gen = :gen AND streamId IN (:ids)")
     suspend fun byStreamIds(pid: Long, gen: Long, ids: List<String>): List<VodEntity>
 
@@ -244,6 +260,9 @@ interface FavoriteDao {
 
     @Query("SELECT `key` FROM favorites WHERE playlistId = :pid ORDER BY addedAt DESC")
     suspend fun keys(pid: Long): List<String>
+
+    @Query("SELECT * FROM favorites WHERE playlistId = :pid ORDER BY addedAt")
+    suspend fun allFor(pid: Long): List<FavoriteEntity>
 
     @Query("DELETE FROM favorites WHERE playlistId = :pid")
     suspend fun deleteForPlaylist(pid: Long)

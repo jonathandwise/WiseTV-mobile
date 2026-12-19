@@ -37,6 +37,8 @@ sealed interface Screen {
     data class ManageGroups(val playlistId: Long, val kind: String, val firstRun: Boolean) : Screen
     data class HiddenChannels(val playlistId: Long) : Screen
     data class CatchUp(val channelId: Long) : Screen
+    data object Backup : Screen
+    data class ReorderFavorites(val playlistId: Long) : Screen
     data class PlexMovie(val serverId: String, val ratingKey: String) : Screen
     data class PlexShow(val serverId: String, val ratingKey: String) : Screen
 }

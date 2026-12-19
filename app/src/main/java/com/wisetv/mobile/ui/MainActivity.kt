@@ -105,7 +105,8 @@ fun AppRoot(app: AppState, onExit: () -> Unit) {
     LaunchedEffect(playlists) {
         val list = playlists ?: return@LaunchedEffect
         if (list.isEmpty()) {
-            if (app.nav.current != Screen.AddPlaylist) app.nav.resetTo(Screen.AddPlaylist)
+            // (A backup can be restored before there's any playlist.)
+            if (app.nav.current != Screen.AddPlaylist && app.nav.current != Screen.Backup) app.nav.resetTo(Screen.AddPlaylist)
             return@LaunchedEffect
         }
         val active = list.firstOrNull { it.id == app.playlistId } ?: list.first()
@@ -136,7 +137,7 @@ fun AppRoot(app: AppState, onExit: () -> Unit) {
     LaunchedEffect(update, current) {
         val u = update as? Updater.State.Ready ?: return@LaunchedEffect
         if (!g.settings.autoUpdate || !g.updater.shouldOffer(u)) return@LaunchedEffect
-        if (current == Screen.Player || current == Screen.AddPlaylist) return@LaunchedEffect
+        if (current == Screen.Player || current == Screen.AddPlaylist || current == Screen.Backup) return@LaunchedEffect
         delay(2_000)
         offer = u
     }
@@ -191,6 +192,8 @@ fun AppRoot(app: AppState, onExit: () -> Unit) {
                     Screen.Playlists -> PlaylistsScreen(app)
                     is Screen.ManageGroups -> ManageGroupsScreen(app, screen.playlistId, screen.kind, screen.firstRun)
                     is Screen.HiddenChannels -> HiddenChannelsScreen(app, screen.playlistId)
+                    Screen.Backup -> com.wisetv.mobile.ui.settings.BackupScreen(app)
+                    is Screen.ReorderFavorites -> com.wisetv.mobile.ui.settings.ReorderFavoritesScreen(app, screen.playlistId)
                     is Screen.CatchUp -> com.wisetv.mobile.ui.live.CatchUpScreen(app, screen.channelId)
                     is Screen.PlexMovie -> PlexMovieScreen(app, screen.serverId, screen.ratingKey)
                     is Screen.PlexShow -> PlexShowScreen(app, screen.serverId, screen.ratingKey)
