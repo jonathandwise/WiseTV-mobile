@@ -315,10 +315,11 @@ object BackupFile {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(Normalizer.normalize(password.trim(), Normalizer.Form.NFC).toByteArray(Charsets.UTF_8), "HmacSHA256"))
         mac.update(salt)
-        var u = mac.doFinal(byteArrayOf(0, 0, 0, 1))
+        val u = mac.doFinal(byteArrayOf(0, 0, 0, 1))
         val out = u.copyOf()
         repeat(iterations - 1) {
-            u = mac.doFinal(u)
+            mac.update(u)
+            mac.doFinal(u, 0)
             for (i in out.indices) out[i] = (out[i].toInt() xor u[i].toInt()).toByte()
         }
         return SecretKeySpec(out, "AES")

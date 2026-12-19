@@ -554,6 +554,9 @@ def run():
     step("back up to a file")
     tap("Settings", where=lambda nd: nd["y"] > h * 0.85)
     time.sleep(1)
+    for _ in range(4):                 # to the top: the list may still be scrolled from an earlier step
+        sh(f"adb shell input swipe {w // 2} {int(h * 0.35)} {w // 2} {int(h * 0.75)} 200")
+        time.sleep(0.4)
     m = mark()
     tap("Back up and restore", scroll=True)
     check("back up and restore opens", wait_log(r"screen Backup", 10, m))
