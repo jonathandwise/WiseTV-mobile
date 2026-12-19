@@ -2,6 +2,7 @@ package com.wisetv.mobile
 
 import com.wisetv.mobile.data.CatchUp
 import com.wisetv.mobile.data.db.ChannelEntity
+import com.wisetv.mobile.data.xtream.XtreamApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -65,5 +66,35 @@ class CatchUpTest {
     @Test fun aJumpThatFailsIsNotCalledAMissingProgram() {
         assertTrue(CatchUp.problem(404, jumped = true).contains("isn't sending this part"))
         assertTrue(CatchUp.problem(403, jumped = true).contains("connection limit"))
+    }
+
+    private val t0 = 1765396800000L
+    private val hour = 3_600_000L
+    private fun listing(h: Double, marked: Boolean, title: String = "L$h", text: String = "") =
+        XtreamApi.Listing(title, text, t0 + (h * hour).toLong(), t0 + ((h + 0.5) * hour).toLong(), "s$h", marked)
+    private fun guide(h: Double) = CatchUp.Program("G$h", "", t0 + (h * hour).toLong(), t0 + ((h + 0.5) * hour).toLong())
+
+    @Test fun recentProgramsTheProviderHasNotMarkedYetAreOffered() {
+        // Marked up to 17:00, listed up to 18:30; it's 20:10 now.
+        val listed = listOf(
+            listing(15.0, false), // an older one that isn't marked really isn't there
+            listing(16.0, true), listing(16.5, true), listing(17.0, true),
+            listing(17.5, false), listing(18.0, false), listing(18.0, false, text = "fuller"),
+            listing(23.0, false), // still to come
+        )
+        val guide = listOf(17.5, 18.0, 18.5, 19.0, 19.5, 20.0, 20.5).map { guide(it) }
+        val rows = CatchUp.offered(listed, guide, t0, t0 + (20.17 * hour).toLong())
+        assertEquals(listOf("G20.0", "G19.5", "G19.0", "G18.5", "L18.0", "L17.5", "L17.0", "L16.5", "L16.0"), rows.map { it.title })
+        assertEquals("fuller", rows[4].description)
+        assertEquals("s18.0", rows[4].serverStart)
+        assertNull(rows[0].serverStart)
+    }
+
+    @Test fun aCompleteListIsLeftAsItIs() {
+        val listed = listOf(listing(19.0, true), listing(19.5, true), listing(20.0, true))
+        val rows = CatchUp.offered(listed, listOf(guide(19.9), guide(20.0)), t0, t0 + (20.17 * hour).toLong())
+        assertEquals(listOf("L20.0", "L19.5", "L19.0"), rows.map { it.title })
+        // Nothing from before the archive begins.
+        assertEquals(1, CatchUp.offered(listed, emptyList(), t0 + (19.75 * hour).toLong(), t0 + (20.17 * hour).toLong()).size)
     }
 }

@@ -60,6 +60,8 @@ class EpgImporter(
         val gen = System.currentTimeMillis()
         val now = gen
         val from = now - 2 * HOUR
+        // Channels with catch-up keep more of the past: their list is completed from it (CatchUp.offered).
+        val archived = channels.filter { it.archiveDays > 0 }.mapTo(HashSet()) { it.epgId }
         val to = now + settings.epgDays.coerceIn(1, 14) * DAY
         val filledBefore = HashSet<String>()
         var count = 0
@@ -98,8 +100,8 @@ class EpgImporter(
                             override fun onProgramme(p: XmltvParser.Programme) {
                                 val key = p.channel.lowercase()
                                 if (key !in wanted || key in filledBefore) return
-                                if (p.stop <= from || p.start >= to) return
-                                filledNow += key
+                                if (p.stop <= (if (key in archived) now - 12 * HOUR else from) || p.start >= to) return
+                                if (p.stop > from) filledNow += key
                                 batch += ProgramEntity(
                                     playlistId = pl.id,
                                     gen = gen,
