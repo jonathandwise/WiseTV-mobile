@@ -57,6 +57,7 @@ import com.wisetv.mobile.data.db.GroupKind
 import com.wisetv.mobile.data.db.PlaylistType
 import com.wisetv.mobile.data.xtream.XtreamApi
 import com.wisetv.mobile.ui.AppState
+import androidx.compose.material3.TextButton
 import com.wisetv.mobile.ui.BusyDialog
 import com.wisetv.mobile.ui.Pal
 import com.wisetv.mobile.ui.Pill
@@ -224,6 +225,12 @@ fun AddPlaylistScreen(app: AppState, editId: Long?, firstRun: Boolean) {
                 modifier = Modifier.fillMaxWidth().height(50.dp),
             ) { Text(if (editing) "Save" else "Add playlist", fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
             error?.let { Text(it, fontSize = 14.sp, color = Pal.Warn, modifier = Modifier.padding(top = 12.dp)) }
+            // The only way to restore on a new phone: without a playlist there are no Settings yet.
+            if (firstRun) {
+                TextButton(onClick = { app.nav.push(Screen.Backup) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Text("Restore a backup", color = Pal.Accent, fontSize = 15.sp)
+                }
+            }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -231,8 +238,9 @@ fun AddPlaylistScreen(app: AppState, editId: Long?, firstRun: Boolean) {
     busy?.let { BusyDialog(it, "Large playlists can take a minute.") }
 }
 
+/** A labeled text box, as used on the settings screens. */
 @Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     onValue: (String) -> Unit,

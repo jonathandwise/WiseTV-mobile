@@ -6,7 +6,7 @@ This file is identical in all three repos. Update it in all three whenever a fea
 
 ✓ = has it · — = missing (could be added) · n/a = doesn't apply, or left out on purpose (reason in the note)
 
-Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0). Network-folder recording added 2026-12-10 (Fire TV 1.0.35, Windows 1.4.0). Timeshift and catch-up added 2026-12-11 (Fire TV 1.0.38, Windows 1.5.0–1.5.1, Phone 1.2.0). Fixes from an outside code review 2026-12-18 (Fire TV 1.0.43–1.0.44, Windows 1.5.5–1.5.6, Phone 1.2.4–1.2.5).
+Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0). Network-folder recording added 2026-12-10 (Fire TV 1.0.35, Windows 1.4.0). Timeshift and catch-up added 2026-12-11 (Fire TV 1.0.38, Windows 1.5.0–1.5.1, Phone 1.2.0). Fixes from an outside code review 2026-12-18 (Fire TV 1.0.43–1.0.44, Windows 1.5.5–1.5.6, Phone 1.2.4–1.2.5). Backup and restore, order of favorites and pausing a series rule added 2026-12-18 (Fire TV 1.0.49, Windows 1.6.0, Phone 1.3.0).
 
 ## Playlists
 
@@ -18,6 +18,7 @@ Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0). 
 | Free channel playlists (14, incl. Free-TV) | ✓ | ✓ | ✓ | Same list in `Presets.kt` / `presets.js` |
 | Switch between playlists | ✓ | ✓ | ✓ | |
 | Switching playlists stops the old playlist's channel | ✓ | — | — | Decided 2026-12-08: leave Windows and Phone as they are for now |
+| Back up and restore: playlists, favorites, hidden groups and channels, series rules and settings in one file, the same format on all three, so a file from one restores on another | ✓ | ✓ | ✓ | Settings > Playlists, and "Restore a backup" on the welcome screen. Fire TV: a web page for a phone or computer, protected by a PIN shown on the TV, only while that screen is open. Windows and Phone: a file dialog. Logins are only in the file when a backup password is set, and then locked with it. Not included: recordings, the Plex sign-in, watch progress. `BackupFile.kt` (shared by Fire TV and Phone) / `backupfile.js` |
 | Connection limit: says when another app or device is using the provider's connection | ✓ | ✓ | ✓ | |
 
 ## TV guide
@@ -30,12 +31,15 @@ Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0). 
 | Only the combined epgshare01 guide is downloaded when a playlist lists its parts too | ✓ | ✓ | ✓ | |
 | "Find a group" box over long group lists | n/a | ✓ | — | Awkward with a remote. Phone: decided 2026-12-08, not now |
 | Favorites | ✓ | ✓ | ✓ | |
+| Put favorites in your own order | ✓ | ✓ | ✓ | Settings > Order of favorites, or a favorite's own menu. Fire TV: OK picks a channel up, Up/Down move it. Windows: drag, or Enter and the arrows. Phone: drag by the handle |
+| Favorites and hidden channels changed while a playlist is updating are kept | ✓ | ✓ | ✓ | |
 
 ## Recording
 
 | Feature | Fire TV | Windows | Phone | Notes |
 |---|---|---|---|---|
 | Record programs, timed recordings, series rules | ✓ | ✓ | n/a | No recording on the phone (Jonathan's choice for the first version) |
+| Pause a series rule: its upcoming recordings come off the schedule until it's resumed | ✓ | ✓ | n/a | Recordings > Series rules. Rules restored from another kind of device start paused, so two devices don't record the same shows over one connection. A phone leaves rules out |
 | Watch the channel being recorded through the recorder | ✓ | ✓ | n/a | |
 | Record to a network folder (Windows file sharing, e.g. the Plex server) | ✓ | ✓ | n/a | Fire TV: Settings > Recording > Network folder (built-in SMB client). Windows: choose a \\\\server\\share folder as the recordings folder |
 | Plex-style names (Show/Season 01/Show - S01E05 - Title, or Show - date), temporary .partial name until finished | ✓ | ✓ | n/a | Same naming rules in `PlexNames.kt` / `plexnames.js` (keep them in step). Fire TV: on by default for the network folder; Windows: off by default |

@@ -2,7 +2,8 @@ name: Build, test and release
 
 on:
   push:
-    branches: [main]
+    # test/... branches are built and tested the same way, but never released.
+    branches: [main, "test/**"]
   workflow_dispatch:
 
 permissions:
@@ -159,6 +160,7 @@ jobs:
   # one yet, once the emulator test passed and the build is signed with the permanent key.
   release:
     needs: [build, emulator-test]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -95,6 +96,12 @@ fun ProgramSheet(app: AppState, menu: ProgramMenu, onDismiss: () -> Unit) {
                 Action(if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, if (fav) "Remove from favorites" else "Add to favorites") {
                     onDismiss()
                     app.toggleFavorite(ch)
+                }
+                if (fav) {
+                    Action(Icons.Filled.SwapVert, "Change the order of favorites") {
+                        onDismiss()
+                        app.nav.push(Screen.ReorderFavorites(ch.playlistId))
+                    }
                 }
                 Action(Icons.Filled.VisibilityOff, "Hide this channel") {
                     onDismiss()

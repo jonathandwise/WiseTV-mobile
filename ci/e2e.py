@@ -5,6 +5,7 @@ Usage: e2e.py <results-dir> <apk>
 Finds things on screen with uiautomator, taps them through adb, waits for the app's own log
 lines (tag "WiseTV"), takes screenshots, and records pass/fail checks in <results-dir>/report.txt.
 """
+import json
 import os
 import re
 import subprocess
@@ -522,6 +523,64 @@ def run():
     check("Plex libraries appear among the movie categories", find("Plex", exact=False, timeout=5) is not None)
     key(BACK)
 
+    step("favorites, in an order of your own")
+    tap("Live TV", where=lambda nd: nd["y"] > h * 0.85)
+    time.sleep(2)
+    m = mark()
+    # Sports Arena is one already, from an earlier step. Now News One HD, World Report (HLS) and Capital News.
+    for number in ("1", "2", "4"):
+        tap(number, where=lambda nd: nd["x"] < w * 0.25, long=True)
+        tap("Add to favorites")
+        time.sleep(1)
+    check("three favorites added", len([l for l in app_log()[m:] if re.search(r"favorite .* -> true", l)]) == 3)
+    m = mark()
+    tap("★ 1", where=lambda nd: nd["x"] < w * 0.25, long=True)
+    time.sleep(1)
+    shot("favorite-sheet")
+    tap("Change the order of favorites")
+    check("order of favorites opens", wait_log(r"screen ReorderFavorites", 10, m))
+    time.sleep(1.5)
+    first, last = find(desc="Move News One HD"), find(desc="Move Capital News", timeout=3)
+    m = mark()
+    if first and last:
+        sh(f"adb shell input swipe {first['x']} {first['y']} {last['x']} {last['y'] + 10} 1500")
+    check("dragging a favorite moves it", wait_log(r"favorites reordered: Sports Arena, World Report \(HLS\), Capital News, News One HD", 10, m),
+          last_log(r"favorites reordered", m) or "")
+    time.sleep(1)
+    shot("favorites-order")
+    key(BACK)
+    time.sleep(1)
+
+    step("back up to a file")
+    tap("Settings", where=lambda nd: nd["y"] > h * 0.85)
+    time.sleep(1)
+    for _ in range(4):                 # to the top: the list may still be scrolled from an earlier step
+        sh(f"adb shell input swipe {w // 2} {int(h * 0.35)} {w // 2} {int(h * 0.75)} 200")
+        time.sleep(0.4)
+    m = mark()
+    tap("Back up and restore", scroll=True)
+    check("back up and restore opens", wait_log(r"screen Backup", 10, m))
+    type_into("Backup password (optional)", "sesame")
+    key(BACK)                          # hide the keyboard
+    time.sleep(1)
+    shot("backup")
+    tap("Save a backup")
+    time.sleep(3)
+    shot("backup-file-picker")
+    tap("SAVE", timeout=8) or tap("Save", timeout=5)
+    check("the backup is saved with Android's file picker", wait_log(r"backup saved", 20, m))
+    time.sleep(1)
+    shot("backup-saved")
+    saved = sh("adb shell cat '/sdcard/Download/WiseTV-backup-*.json'") or sh("adb shell 'cat /sdcard/Download/WiseTV-backup-*.json'")
+    with open(os.path.join(OUT, "backup.json"), "w") as f:
+        f.write(saved)
+    b = json.loads(saved) if saved.startswith("{") else {"playlists": []}
+    check("with the favorites in their order", b["playlists"] and [f["name"] for f in b["playlists"][0]["favorites"]] ==
+          ["Sports Arena", "World Report (HLS)", "Capital News", "News One HD"])
+    check("and the logins locked, not readable", "logins" in b and '"username"' not in saved and '"password"' not in saved)
+    key(BACK)
+    time.sleep(1)
+
     step("update offered")
     m = mark()
     try:
@@ -534,6 +593,55 @@ def run():
     check("a new version is found and downloaded", wait_log(r"update ready 9\.9\.9", 60, m))
     time.sleep(4)
     shot("update-offer")
+
+    step("restore the backup on a new phone (everything erased)")
+    sh(f"adb shell pm clear {PKG}")
+    sh(f"adb shell pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    m = mark()
+    sh(f"adb shell am start -n {PKG}/.ui.MainActivity")
+    check("WiseTV starts empty", wait_log(r"screen AddPlaylist", 60, m))
+    time.sleep(3)
+    tap("Restore a backup", scroll=True)
+    check("a backup can be restored without a playlist", wait_log(r"screen Backup", 10, m))
+    time.sleep(1)
+    tap("Choose a backup file", scroll=True)
+    time.sleep(3)
+    shot("restore-file-picker")
+    if not tap("WiseTV-backup", exact=False, timeout=4):
+        tap(desc="Show roots", timeout=4)
+        tap("Downloads", timeout=5)
+        time.sleep(1.5)
+        tap("WiseTV-backup", exact=False, timeout=6)
+    check("the backup file opens", wait_log(r"backup opened from=Phone", 15, m))
+    time.sleep(1)
+    type_into("Password", "wrong")
+    tap("Continue")
+    check("a wrong password is refused", find("isn't the password", exact=False, timeout=10) is not None)
+    shot("restore-password")
+    tap("wrong", timeout=3)
+    for _ in range(5):
+        key(67, pause=0.1)             # delete it
+    sh("adb shell input text sesame")
+    time.sleep(0.5)
+    tap("Continue")
+    time.sleep(1)
+    check("the right password opens it", find("Restore this backup?", timeout=10) is not None)
+    shot("restore-confirm")
+    m = mark()
+    tap("Restore")
+    check("everything is restored", wait_log(r"restore done playlists=1 of 1 favorites=4 gone=0 from=Phone", 120, m), last_log(r"restore ", m) or "")
+    time.sleep(2)
+    shot("restored")
+    m = mark()
+    tap("Go to Live TV")
+    check("and WiseTV is ready to watch", wait_log(r"screen Main\(section=LIVE\)", 15, m))
+    wait_log(r"epg done", 90, m)
+    tap("Not now", timeout=10)         # the test's update is offered again
+    tap("★ Favorites", timeout=10)
+    time.sleep(2)
+    shot("restored-favorites")
+    stars = sorted((nd["y"], nd["text"]) for nd in nodes() if nd["text"].startswith("★ ") and nd["text"][2:].isdigit())
+    check("favorites are back in their order", [t for _, t in stars] == ["★ 5", "★ 2", "★ 4", "★ 1"], f"({stars})")
 
     check("no crash", not crashed())
 

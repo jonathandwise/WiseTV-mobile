@@ -65,6 +65,7 @@ class AppGraph(val context: Context) {
     val cast by lazy { CastManager(context, this) }
     val updater by lazy { Updater(context, this) }
     val plex by lazy { Plex(http, settings) }
+    val backup by lazy { com.wisetv.mobile.data.BackupManager(this) }
     val catchUp by lazy { com.wisetv.mobile.data.CatchUp(http) }
     val timeshiftServer by lazy { com.wisetv.mobile.timeshift.TimeshiftServer() }
 }

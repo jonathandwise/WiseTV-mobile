@@ -90,9 +90,11 @@ fun SettingsScreen(app: AppState) {
                 })
             }
         }
+        item { SettingRow("Back up and restore", null, "Save playlists, favorites and settings in a file, or put them back") { app.nav.push(Screen.Backup) } }
 
         item { SectionHeader("Channels") }
         item { SettingRow("Channel groups", null, "Show or hide groups. Hidden groups aren't loaded into the guide.") { app.nav.push(Screen.ManageGroups(pid, GroupKind.LIVE, false)) } }
+        item { SettingRow("Order of favorites", null, "Put your favorite channels in the order you like") { app.nav.push(Screen.ReorderFavorites(pid)) } }
         item { SettingRow("Hidden channels", null) { app.nav.push(Screen.HiddenChannels(pid)) } }
         item { SettingRow("Movie categories", null) { app.nav.push(Screen.ManageGroups(pid, GroupKind.MOVIE, false)) } }
         item { SettingRow("Series categories", null) { app.nav.push(Screen.ManageGroups(pid, GroupKind.SERIES, false)) } }
