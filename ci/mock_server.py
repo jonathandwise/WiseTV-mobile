@@ -39,7 +39,10 @@ state = {"pin_polls": 0, "update_on": False}
 #   stuck=N    the next N requests for a later part of a stream (Range) never get any data
 #   cut=N      the next N streams go quiet for good after a few seconds
 #   end=N      the next N streams end after a few seconds, long before the program does
-CATCHUP_USUAL = {"length": 0, "delay": 0.0, "stall": 0, "refuse": 0, "stuck": 0, "cut": 0, "end": 0}
+# and how its list of programs is behind (providers often update it only every few hours):
+#   marks=H    nothing from the last H hours is marked as saved yet
+#   rows=H     programs from the last H hours aren't listed at all
+CATCHUP_USUAL = {"length": 0, "delay": 0.0, "stall": 0, "refuse": 0, "stuck": 0, "cut": 0, "end": 0, "marks": 0.0, "rows": 0.0}
 catchup_mode = dict(CATCHUP_USUAL)
 catchup_lock = threading.Lock()
 
@@ -203,7 +206,10 @@ def epg_listings(sid):
     b64 = lambda s: base64.b64encode(s.encode()).decode()
     fmt = "%Y-%m-%d %H:%M:%S"
     rows = []
+    marked, listed = (now - timedelta(hours=catchup_mode[k]) for k in ("marks", "rows"))
     for start, stop, title, i in schedule(sid, now - timedelta(days=max(days, 1)), now + timedelta(hours=6)):
+        if catchup_mode["rows"] and start > listed:
+            break
         rows.append({
             "id": str(i), "epg_id": f"ch{sid}", "title": b64(title), "lang": "en",
             "start": start.astimezone(SERVER_TZ).strftime(fmt), "end": stop.astimezone(SERVER_TZ).strftime(fmt),
@@ -211,7 +217,7 @@ def epg_listings(sid):
             "start_timestamp": str(int(start.timestamp())), "stop_timestamp": str(int(stop.timestamp())),
             "now_playing": 1 if start <= now < stop else 0,
             # Programs that have started (and aren't older than the archive) can be watched again.
-            "has_archive": 1 if days and now - timedelta(days=days) <= start <= now else 0,
+            "has_archive": 1 if days and now - timedelta(days=days) <= start <= marked else 0,
         })
         if i % 7 == 0:
             # Real providers often list a program twice (from two guide sources), with another id.

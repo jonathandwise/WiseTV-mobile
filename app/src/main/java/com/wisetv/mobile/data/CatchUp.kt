@@ -18,30 +18,35 @@ import java.util.concurrent.ConcurrentHashMap
  * The provider wants a program's start in its own clock ("YYYY-MM-DD:HH-MM" in the server's time
  * zone), so starts come from its own listings where possible, else are converted with its time zone.
  */
-class CatchUp(private val http: Http) {
+class CatchUp(
+    private val http: Http,
+    /** The TV guide's programs of a channel between two moments. */
+    private val guide: suspend (PlaylistEntity, ChannelEntity, Long, Long) -> List<Program>,
+) {
     /** A past (or the current) program that can be watched again. */
     data class Program(val title: String, val description: String, val start: Long, val stop: Long, val serverStart: String? = null)
 
-    private class Cached(val at: Long, val rows: List<Program>)
+    private class Cached(val at: Long, val rows: List<XtreamApi.Listing>)
     private val cache = ConcurrentHashMap<String, Cached>()
 
     private fun api(pl: PlaylistEntity) = XtreamApi(http, pl.url, pl.username, pl.password, pl.userAgent.ifBlank { null })
 
-    /** Past programs of [ch] that can be watched again, newest first (cached for 5 minutes). */
+    /** The provider's own list of a channel's programs (cached for 5 minutes). */
+    private fun listings(pl: PlaylistEntity, ch: ChannelEntity, force: Boolean = false): List<XtreamApi.Listing> {
+        val key = "${pl.id}:${ch.streamKey}"
+        cache[key]?.takeIf { !force && System.currentTimeMillis() - it.at < 5 * 60_000 }?.let { return it.rows }
+        return api(pl).listings(ch.streamKey).also { cache[key] = Cached(System.currentTimeMillis(), it) }
+    }
+
+    /** Programs of [ch] that can be watched again, newest first, the one on now included (see [offered]). */
     suspend fun programs(pl: PlaylistEntity, ch: ChannelEntity, force: Boolean = false): List<Program> = withContext(Dispatchers.IO) {
         if (ch.archiveDays <= 0 || pl.type != PlaylistType.XTREAM) return@withContext emptyList()
-        val key = "${pl.id}:${ch.streamKey}"
-        cache[key]?.takeIf { !force && System.currentTimeMillis() - it.at < 5 * 60_000 }?.let { return@withContext it.rows }
         val now = System.currentTimeMillis()
         val oldest = now - ch.archiveDays * DAY
-        val rows = api(pl).listings(ch.streamKey)
-            .filter { it.hasArchive && it.start <= now && it.start >= oldest }
-            // Providers often list a program twice (two guide sources): keep one per start time,
-            // the one with the fuller description.
-            .sortedWith(compareByDescending<XtreamApi.Listing> { it.start }.thenByDescending { it.description.length })
-            .distinctBy { it.start }
-            .map { Program(it.title, it.description, it.start, it.stop, it.serverStart) }
-        cache[key] = Cached(System.currentTimeMillis(), rows)
+        val listed = listings(pl, ch, force)
+        val rows = offered(listed, guide(pl, ch, oldest, now), oldest, now)
+        val marked = listed.filter { it.hasArchive && it.start in oldest..now }.distinctBy { it.start }.size
+        L.i("catchup programs channel=${ch.name} marked=$marked offered=${rows.size} from guide=${rows.count { it.serverStart == null }}")
         rows
     }
 
@@ -56,7 +61,7 @@ class CatchUp(private val http: Http) {
         val key = "${pl.id}:${ch.streamKey}:${program.start}"
         var start = program.serverStart?.let { fromServerText(it) } ?: starts[key]
         if (start == null) {
-            start = runCatching { programs(pl, ch).firstOrNull { kotlin.math.abs(it.start - program.start) < 90_000 }?.serverStart }
+            start = runCatching { listings(pl, ch).firstOrNull { kotlin.math.abs(it.start - program.start) < 90_000 }?.serverStart }
                 .onFailure { L.i("catchup listings failed: ${it.message}") }
                 .getOrNull()?.let { fromServerText(it) }
                 ?.also { starts[key] = it }
@@ -136,6 +141,29 @@ class CatchUp(private val http: Http) {
             val f = SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
             val t = f.parse(text) ?: return text
             return f.format(java.util.Date(t.time + minutes * 60_000L))
+        }
+
+        /**
+         * The programs to offer, newest first: what the provider marks as saved and everything that came
+         * on since. Providers save a channel without a break, but many update the marks only every few
+         * hours, so the newest programs (and the one on now) aren't marked yet. Those come from the
+         * provider's own list where it has them, else from the TV guide. Older ones it doesn't mark
+         * really aren't there.
+         */
+        fun offered(listed: List<XtreamApi.Listing>, guide: List<Program>, oldest: Long, now: Long): List<Program> {
+            val past = listed.filter { it.start in oldest..now }
+            val newestMarked = past.filter { it.hasArchive }.maxOfOrNull { it.start } ?: 0L
+            val own = past.filter { it.hasArchive || it.start > newestMarked }
+                // Providers often list a program twice (two guide sources): keep one per start time,
+                // the one with the fuller description.
+                .sortedWith(compareByDescending<XtreamApi.Listing> { it.start }.thenByDescending { it.description.length })
+                .distinctBy { it.start }
+                .map { Program(it.title, it.description, it.start, it.stop, it.serverStart) }
+            val listedUntil = own.maxOfOrNull { it.stop } ?: oldest
+            val since = guide.filter { it.start in oldest..now && it.start >= listedUntil - 60_000 }
+                .sortedByDescending { it.start }
+                .distinctBy { it.start }
+            return since + own
         }
 
         /** Can [program] (start/stop) be watched from the start through catch-up on [ch]? */

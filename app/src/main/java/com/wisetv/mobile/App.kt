@@ -66,6 +66,12 @@ class AppGraph(val context: Context) {
     val updater by lazy { Updater(context, this) }
     val plex by lazy { Plex(http, settings) }
     val backup by lazy { com.wisetv.mobile.data.BackupManager(this) }
-    val catchUp by lazy { com.wisetv.mobile.data.CatchUp(http) }
+    val catchUp by lazy {
+        com.wisetv.mobile.data.CatchUp(http) { pl, ch, from, to ->
+            if (ch.epgId.isEmpty()) emptyList()
+            else db.programs().forChannel(pl.id, pl.epgGen, ch.epgId, from, to)
+                .map { com.wisetv.mobile.data.CatchUp.Program(it.title, it.description.orEmpty(), it.start, it.stop) }
+        }
+    }
     val timeshiftServer by lazy { com.wisetv.mobile.timeshift.TimeshiftServer() }
 }

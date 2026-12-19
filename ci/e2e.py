@@ -432,10 +432,41 @@ def run():
         check("the address uses the server's time zone", re.search(r"catchup stream=1 start=\S+ minutes=\d+ ok=True", server_log()) is not None)
         time.sleep(3)
         shot("catchup-playing")
+        # Paused, the controls stay up: find the button that goes to live TV.
+        sh("adb shell input keyevent KEYCODE_MEDIA_PAUSE")
+        time.sleep(1)
+        to_live = find(text="LIVE", exact=False, timeout=3)
+        if not to_live:
+            sh(f"adb shell input tap {int(cw * 0.82)} {int(ch * 0.45)}")
+            time.sleep(0.5)
+            to_live = find(text="LIVE", exact=False, timeout=5)
+        shot("catchup-live-button")
+        m = mark()
+        if to_live:
+            sh(f"adb shell input tap {to_live['x']} {to_live['y']}")
+        check("LIVE goes from catch-up to the channel itself", wait_log(r"catchup to live TV", 10, m) and wait_log(r"tune channel=News One HD", 10, m)
+              and wait_log(r"player state=READY live=true", 45, m))
+        time.sleep(3)
+        check("and it keeps playing", not last_log(r"player (error|state=IDLE live=true)", m))
         key(BACK)
         time.sleep(2)
     else:
         check("'Watch from the start' plays the program on now from its start", False, "(no channel row found)")
+    # A provider whose list is hours behind: the rest is filled in.
+    provider(marks=5, rows=2)
+    m = mark()
+    if tap("4  Capital News", long=True, timeout=8, scroll=True) and tap("Catch-up", exact=False, timeout=5, scroll=True):
+        line = wait_log(r"catchup programs channel=Capital News marked=\d+ offered=\d+ from guide=\d+", 20, m)
+        marked, offered, guide = (int(n) for n in re.findall(r"=(\d+)", line)) if line else (0, 0, 0)
+        check("programs the provider hasn't marked yet are in the list", marked > 50 and guide >= 1 and offered >= marked + guide + 3,
+              f"({marked} marked, {offered} in the list, {guide} of them from the TV guide)")
+        time.sleep(2)
+        shot("catchup-list-filled")
+        key(BACK)
+        time.sleep(1.5)
+    else:
+        check("programs the provider hasn't marked yet are in the list", False, "(couldn't open it)")
+    provider()
     m = mark()
     if tap("1  News One HD", long=True, timeout=8) and tap("Catch-up", exact=False, timeout=5, scroll=True):
         line = wait_log(r"catchup list channel=News One HD programs=\d+", 20, m)

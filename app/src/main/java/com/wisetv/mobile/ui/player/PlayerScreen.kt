@@ -148,6 +148,7 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
 
     var playing by remember { mutableStateOf(true) }
     var jumping by remember { mutableStateOf(false) } // a catch-up jump whose stream hasn't started yet
+    var liveAt by remember { mutableLongStateOf(0L) } // where live TV is in a catch-up program that's still on
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf(0L) }
     var scrubbing by remember { mutableStateOf<Float?>(null) }
@@ -165,6 +166,7 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
     LaunchedEffect(src) {
         while (true) {
             jumping = pm.catchUpJumping
+            liveAt = pm.catchUpLiveMs() / 1000 * 1000
             playing = pm.isPlaying || jumping || (!g.cast.active.value && pm.player.playWhenReady && pm.player.playbackState != androidx.media3.common.Player.STATE_IDLE)
             pos = pm.positionMs()
             dur = pm.durationMs()
@@ -276,7 +278,7 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
                             if (vod != null && dur > 0 && abs(dragX) > abs(dragY)) {
                                 // A full screen-width swipe moves 3 minutes.
                                 val delta = dragX / size.width * 180_000f
-                                val target = (pm.positionMs() + delta).coerceIn(0f, dur.toFloat())
+                                val target = (pm.positionMs() + delta).coerceIn(0f, (if (liveAt > 0) liveAt else dur).toFloat())
                                 scrubbing = target
                                 gestureHint = "${if (delta >= 0) "+" else "−"}${Fmt.clock(abs(delta).toLong())}  →  ${Fmt.clock(target.toLong())}"
                                 controls = true
@@ -390,7 +392,8 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
                             Slider(
                                 value = if (dur > 0) (shown.toFloat() / dur).coerceIn(0f, 1f) else 0f,
                                 onValueChange = { f ->
-                                    scrubbing = f * dur
+                                    // A program that's still on goes as far as live TV; letting go there plays it.
+                                    scrubbing = (f * dur).coerceAtMost(if (liveAt > 0) liveAt.toFloat() else Float.MAX_VALUE)
                                     poke()
                                 },
                                 onValueChangeFinished = {
@@ -402,6 +405,14 @@ private fun FullPlayer(app: AppState, src: PlaybackManager.Source) {
                                 modifier = Modifier.weight(1f),
                             )
                             Text(if (dur > 0) Fmt.clock(dur) else "--:--", fontSize = 13.sp, color = Color.White, textAlign = TextAlign.End, modifier = Modifier.width(64.dp))
+                        }
+                        if (pm.isCatchUp) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { pm.watchLive(); poke() }) {
+                                    val behind = liveAt - shown
+                                    Text(if (liveAt > 0 && behind > 0) "−${Fmt.clock(behind)}  LIVE" else "LIVE TV", fontSize = 13.sp, color = Color.White)
+                                }
+                            }
                         }
                         if (pm.hasNextInQueue()) {
                             val next = pm.queue.getOrNull(pm.queueIndex + 1)

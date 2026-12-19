@@ -466,6 +466,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     /** Rewind (negative) or skip ahead within the timeshift buffer; skipping past the end goes live. */
     fun seekLive(deltaMs: Long) {
         if (!timeshiftOn) return
+        if (deltaMs > 0 && player.playWhenReady && behindLiveMs() < 1_500) return // it's live already
         val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
         val target = player.currentPosition + deltaMs
         val behind = behindLiveMs() - deltaMs + if (target < 0) target else 0
@@ -713,6 +714,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
 
     fun seekTo(ms: Long) {
         val target = ms.coerceAtLeast(0)
+        if (reachesLive(target)) return
         when {
             casting -> g.cast.seek(target)
             catchUpItem != null -> {
@@ -723,8 +725,8 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
                     inStreamJump = Jump(from, target)
                     player.seekTo(inStream)
                     watchCatchUp()
-                } else {
-                    jumpCatchUp(target, from)
+                } else if (!jumpCatchUp(target, from) && catchUpLiveMs() > 0) {
+                    watchLive() // nothing further on is saved yet
                 }
             }
             else -> player.seekTo(target)
@@ -741,6 +743,45 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     var catchUpJumping = false
         private set
     private val catchUpItem: VodPlayable? get() = (nowPlaying.value as? Source.Vod)?.item?.takeIf { it.catchUp != null }
+
+    /** Is a past TV program (or the current one from its start) playing? */
+    val isCatchUp: Boolean get() = catchUpItem != null
+
+    /** On its way from catch-up to the channel itself ([watchLive]). */
+    private var goingLive = false
+
+    /** Where live TV is within a catch-up program that's still on, in ms from its start (0: it has ended). */
+    fun catchUpLiveMs(): Long {
+        val program = catchUpItem?.catchUp?.program ?: return 0
+        val now = System.currentTimeMillis()
+        return if (now < program.stop) now - program.start else 0
+    }
+
+    /** From catch-up to its channel as it is now. */
+    fun watchLive() {
+        val ref = catchUpItem?.catchUp ?: return
+        if (goingLive) return
+        L.i("catchup to live TV from=${positionMs() / 1000}s live=${catchUpLiveMs() / 1000}s")
+        goingLive = true
+        catchUpOffsetMs = catchUpLiveMs().takeIf { it > 0 } ?: positionMs()
+        catchUpJumping = true
+        inStreamJump = null
+        val turn = ++catchUpTurn
+        main.removeCallbacks(catchUpWatch)
+        player.stop()
+        scope.launch {
+            val ch = g.db.channels().get(ref.channelId)
+            delay(300) // (the provider may allow one stream at a time: let it see the old one stop)
+            if (turn != catchUpTurn) return@launch
+            if (ch == null) {
+                goingLive = false
+                catchUpJumping = false
+                events.tryEmit(Event.Error("This channel is no longer in your playlists"))
+                return@launch
+            }
+            playChannel(ch)
+        }
+    }
 
     private class Jump(val from: Long, val to: Long)
     /** A jump made within the stream itself that isn't playing yet. */
@@ -805,6 +846,15 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         return true
     }
 
+    /** A jump forward in a program that's still on, as far as live TV (or to within 30 seconds of it): watch that. */
+    private fun reachesLive(target: Long): Boolean {
+        if (goingLive) return true
+        val live = catchUpLiveMs()
+        if (live <= 0 || target <= positionMs() || target < live - 30_000) return false
+        watchLive()
+        return true
+    }
+
     /** Can the current catch-up stream itself be jumped in (some providers allow it)? */
     private fun catchUpSeekable(): Boolean =
         !catchUpJumping && player.playbackState != Player.STATE_IDLE &&
@@ -849,16 +899,21 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     /**
      * A past program's stream ended. Well before the program does, the provider cut it short (or, for a
      * program still on, had only saved that much when it was asked): ask for the rest. Not when it ended
-     * at this spot before: then that's all there is.
+     * at this spot before: then that's all there is. A program still on then goes over to live TV.
      */
     private fun carryOnCatchUp(): Boolean {
         val program = catchUpItem?.catchUp?.program ?: return false
         val at = positionMs()
-        val left = minOf(program.stop, System.currentTimeMillis()) - program.start - at
-        if (left < 5 * 60_000 || kotlin.math.abs(at - catchUpEndedAt) < 60_000) return false
-        catchUpEndedAt = at
-        L.i("catchup ended early at=${at / 1000}s")
-        return jumpCatchUp(at, at)
+        val live = catchUpLiveMs()
+        val left = (if (live > 0) live else program.stop - program.start) - at
+        if (left >= (if (live > 0) 2 else 5) * 60_000 && kotlin.math.abs(at - catchUpEndedAt) >= 60_000) {
+            catchUpEndedAt = at
+            L.i("catchup ended early at=${at / 1000}s")
+            if (jumpCatchUp(at, at)) return true
+        }
+        if (live <= 0) return false
+        watchLive()
+        return true
     }
 
     private fun giveUpCatchUp() {
@@ -1206,6 +1261,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
 
     /** Saves where the current title got to and tells Plex to stop converting it. */
     private fun endCurrent() {
+        goingLive = false
         main.removeCallbacks(catchUpWatch)
         catchUpTurn++
         catchUpJumping = false
