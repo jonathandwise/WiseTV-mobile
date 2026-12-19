@@ -1,0 +1,46 @@
+07:56:26 mock IPTV server on :8080, media from /home/runner/work/_temp/media
+07:59:57 live 1: start
+08:00:58 live 1: end after 6568 KB
+08:02:16 catchup stream=1 start=2026-12-19:03-00 minutes=30 ok=True
+08:02:17 catchup stream=1 start=2026-12-19:03-00 minutes=30 ok=True
+08:02:30 live 1: start
+08:02:38 catchup from now on: {'length': 0, 'delay': 0.0, 'stall': 0, 'refuse': 0, 'stuck': 0, 'cut': 0, 'end': 0, 'marks': 5.0, 'rows': 2.0}
+08:03:17 catchup from now on: {'length': 0, 'delay': 0.0, 'stall': 0, 'refuse': 0, 'stuck': 0, 'cut': 0, 'end': 0, 'marks': 0.0, 'rows': 0.0}
+08:03:18 live 1: end after 5247 KB
+08:03:19 live 1: start
+08:03:22 live 1: end after 668 KB
+08:03:24 live 1: start
+08:03:24 live 1: end after 228 KB
+08:03:28 live 1: start
+08:04:09 catchup stream=1 start=2026-12-19:00-30 minutes=30 ok=True
+08:04:10 live 1: end after 4664 KB
+08:04:17 catchup stream=1 start=2026-12-19:00-31 minutes=29 ok=True
+08:05:16 catchup from now on: {'length': 0, 'delay': 7.0, 'stall': 0, 'refuse': 0, 'stuck': 0, 'cut': 0, 'end': 0, 'marks': 0.0, 'rows': 0.0}
+08:05:17 catchup stream=1 start=2026-12-19:00-33 minutes=27 ok=True
+08:05:19 catchup stream=1 start=2026-12-19:00-34 minutes=26 ok=True
+08:05:33 catchup from now on: {'length': 0, 'delay': 0.0, 'stall': 2, 'refuse': 0, 'stuck': 0, 'cut': 0, 'end': 0, 'marks': 0.0, 'rows': 0.0}
+08:05:34 catchup stream=1 start=2026-12-19:00-35 minutes=25 ok=True
+08:05:34 catchup accepted but nothing is sent 
+08:05:45 catchup stream=1 start=2026-12-19:00-35 minutes=25 ok=True
+08:05:45 catchup accepted but nothing is sent 
+08:06:02 catchup stream=1 start=2026-12-19:00-35 minutes=25 ok=True
+08:06:10 catchup from now on: {'length': 0, 'delay': 0.0, 'stall': 0, 'refuse': 6, 'stuck': 0, 'cut': 0, 'end': 0, 'marks': 0.0, 'rows': 0.0}
+08:06:11 catchup stream=1 start=2026-12-19:00-36 minutes=24 ok=True
+08:06:11 catchup REFUSED (connection limit)
+08:06:12 catchup stream=1 start=2026-12-19:00-36 minutes=24 ok=True
+08:06:12 catchup REFUSED (connection limit)
+08:06:13 catchup stream=1 start=2026-12-19:00-36 minutes=24 ok=True
+08:06:13 catchup REFUSED (connection limit)
+08:06:16 catchup stream=1 start=2026-12-19:00-36 minutes=24 ok=True
+08:06:16 catchup REFUSED (connection limit)
+08:06:17 catchup stream=1 start=2026-12-19:00-36 minutes=24 ok=True
+08:06:17 catchup REFUSED (connection limit)
+08:06:18 catchup stream=1 start=2026-12-19:00-36 minutes=24 ok=True
+08:06:18 catchup REFUSED (connection limit)
+08:06:19 catchup stream=1 start=2026-12-19:00-36 minutes=24 ok=True
+08:06:21 catchup from now on: {'length': 0, 'delay': 0.0, 'stall': 0, 'refuse': 0, 'stuck': 0, 'cut': 0, 'end': 0, 'marks': 0.0, 'rows': 0.0}
+08:06:25 catchup stream=1 start=2026-12-19:00-36 minutes=24 ok=True
+08:07:36 plex.tv pin requested
+08:09:27 control: update published
+08:09:52 update apk downloaded
+08:10:04 update apk downloaded

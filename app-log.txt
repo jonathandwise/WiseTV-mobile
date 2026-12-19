@@ -1,0 +1,264 @@
+12-19 07:58:48.628 I/WiseTV  ( 3716): media session started
+12-19 07:58:48.631 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 07:58:48.631 I/WiseTV  ( 3716): video off (background audio)
+12-19 07:58:48.737 I/WiseTV  ( 3716): update none (installed 10400, latest null)
+12-19 07:58:48.844 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 07:58:49.166 I/WiseTV  ( 3716): screen AddPlaylist
+12-19 07:59:37.236 I/WiseTV  ( 3716): sync done playlist=1
+12-19 07:59:37.310 I/WiseTV  ( 3716): screen ManageGroups(playlistId=1, kind=live, firstRun=true)
+12-19 07:59:43.009 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 07:59:43.009 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 07:59:50.342 I/WiseTV  ( 3716): epg done playlist=1 programmes=647
+12-19 07:59:57.786 I/WiseTV  ( 3716): tune channel=News One HD
+12-19 07:59:57.796 I/WiseTV  ( 3716): timeshift start id=1 channel=News One HD store=the phone minutes=30
+12-19 07:59:57.843 I/WiseTV  ( 3716): player state=BUFFERING live=true size=0x0
+12-19 07:59:57.967 I/WiseTV  ( 3716): video on
+12-19 07:59:58.720 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 07:59:58.720 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 07:59:58.803 I/WiseTV  ( 3716): audio decoder c2.android.aac.decoder
+12-19 07:59:58.803 I/WiseTV  ( 3716): audio format audio/mp4a-latm 1ch 48000Hz passthrough=false
+12-19 07:59:58.944 I/WiseTV  ( 3716): player state=READY live=true size=854x480
+12-19 08:00:04.942 I/WiseTV  ( 3716): video stalled decoder=c2.goldfish.h264.decoder queued=26 out=13 fix=0 -> 1
+12-19 08:00:04.947 I/WiseTV  ( 3716): video fix set c7xhq7d fix=1
+12-19 08:00:05.065 I/WiseTV  ( 3716): player state=IDLE live=true size=854x480
+12-19 08:00:05.092 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:00:05.160 I/WiseTV  ( 3716): player state=BUFFERING live=true size=854x480
+12-19 08:00:05.669 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:00:05.669 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 08:00:05.670 I/WiseTV  ( 3716): audio decoder c2.android.aac.decoder
+12-19 08:00:05.671 I/WiseTV  ( 3716): audio format audio/mp4a-latm 1ch 48000Hz passthrough=false
+12-19 08:00:05.966 I/WiseTV  ( 3716): player state=READY live=true size=854x480
+12-19 08:00:09.296 I/WiseTV  ( 3716): screen Player
+12-19 08:00:25.912 I/WiseTV  ( 3716): video fix learned playlist=1 fix=1
+12-19 08:00:27.231 I/WiseTV  ( 3716): timeshift pause behind=0s
+12-19 08:00:27.618 I/WiseTV  ( 3716): dropped 5 video frames in 21668ms
+12-19 08:00:42.568 I/WiseTV  ( 3716): timeshift resume behind=15s
+12-19 08:00:49.054 I/WiseTV  ( 3716): player state=BUFFERING live=true size=854x480
+12-19 08:00:49.061 I/WiseTV  ( 3716): timeshift seek by=-10s behind=25s
+12-19 08:00:49.485 I/WiseTV  ( 3716): player state=READY live=true size=854x480
+12-19 08:00:50.081 I/WiseTV  ( 3716): player state=BUFFERING live=true size=854x480
+12-19 08:00:50.082 I/WiseTV  ( 3716): timeshift live
+12-19 08:00:50.341 I/WiseTV  ( 3716): player state=READY live=true size=854x480
+12-19 08:00:58.385 I/WiseTV  ( 3716): timeshift stop id=1
+12-19 08:00:58.386 I/WiseTV  ( 3716): tune channel=World Report (HLS)
+12-19 08:00:58.388 I/WiseTV  ( 3716): timeshift start id=2 channel=World Report (HLS) store=the phone minutes=30
+12-19 08:00:58.388 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:00:58.396 I/WiseTV  ( 3716): player state=BUFFERING live=true size=854x480
+12-19 08:00:59.038 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 08:00:59.038 I/WiseTV  ( 3716): audio format audio/mp4a-latm 1ch 48000Hz passthrough=false
+12-19 08:00:59.055 I/WiseTV  ( 3716): player state=READY live=true size=854x480
+12-19 08:01:23.147 I/WiseTV  ( 3716): stream info shown audio=c2.android.aac.decoder
+12-19 08:01:33.516 I/WiseTV  ( 3716): video off (background audio)
+12-19 08:01:33.827 I/WiseTV  ( 3716): dropped 1 video frames in 4154ms
+12-19 08:01:41.746 I/WiseTV  ( 3716): video on
+12-19 08:01:42.664 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:01:42.664 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 08:01:45.077 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 08:01:45.077 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 08:02:04.830 I/WiseTV  ( 3716): favorite Sports Arena -> true
+12-19 08:02:15.841 I/WiseTV  ( 3716): timeshift stop id=2
+12-19 08:02:15.901 I/WiseTV  ( 3716): player state=IDLE live=true size=854x480
+12-19 08:02:16.072 I/WiseTV  ( 3716): dropped 9 video frames in 34017ms
+12-19 08:02:16.919 I/WiseTV  ( 3716): catchup channel=News One HD start=2026-12-19:03-00 minutes=30 style=path
+12-19 08:02:16.919 I/WiseTV  ( 3716): play catchup channel=News One HD title=Tech Today
+12-19 08:02:16.920 I/WiseTV  ( 3716): play kind=catchup title=Tech Today [News One HD · Today 8:00 AM] from=0s
+12-19 08:02:16.920 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:02:16.927 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:02:17.089 I/WiseTV  ( 3716): screen Player
+12-19 08:02:17.876 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:02:17.877 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 08:02:18.033 I/WiseTV  ( 3716): audio decoder c2.android.aac.decoder
+12-19 08:02:18.033 I/WiseTV  ( 3716): audio format audio/mp4a-latm 1ch 48000Hz passthrough=false
+12-19 08:02:18.302 I/WiseTV  ( 3716): player state=READY live=false size=854x480
+12-19 08:02:30.211 I/WiseTV  ( 3716): catchup to live TV from=4s live=150s
+12-19 08:02:30.212 I/WiseTV  ( 3716): player state=IDLE live=false size=854x480
+12-19 08:02:30.522 I/WiseTV  ( 3716): tune channel=News One HD
+12-19 08:02:30.523 I/WiseTV  ( 3716): timeshift start id=3 channel=News One HD store=the phone minutes=30
+12-19 08:02:30.523 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:02:30.530 I/WiseTV  ( 3716): player state=BUFFERING live=true size=0x0
+12-19 08:02:31.108 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:02:31.108 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 08:02:31.117 I/WiseTV  ( 3716): audio decoder c2.android.aac.decoder
+12-19 08:02:31.118 I/WiseTV  ( 3716): audio format audio/mp4a-latm 1ch 48000Hz passthrough=false
+12-19 08:02:31.325 I/WiseTV  ( 3716): player state=READY live=true size=854x480
+12-19 08:02:35.932 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 08:02:35.932 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 08:03:11.926 I/WiseTV  ( 3716): screen CatchUp(channelId=4)
+12-19 08:03:12.332 I/WiseTV  ( 3716): catchup programs channel=Capital News marked=100 offered=107 from guide=2
+12-19 08:03:12.332 I/WiseTV  ( 3716): catchup list channel=Capital News programs=107
+12-19 08:03:13.394 I/WiseTV  ( 3716): video off (background audio)
+12-19 08:03:15.410 I/WiseTV  ( 3716): video on
+12-19 08:03:15.441 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 08:03:15.442 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 08:03:15.562 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:03:15.562 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 08:03:18.304 I/WiseTV  ( 3716): timeshift reconnect id=3 failures=0 error=null
+12-19 08:03:21.952 I/WiseTV  ( 3716): timeshift reconnect id=3 failures=1 error=null
+12-19 08:03:24.730 I/WiseTV  ( 3716): timeshift reconnect id=3 failures=2 error=null
+12-19 08:03:51.683 I/WiseTV  ( 3716): screen CatchUp(channelId=1)
+12-19 08:03:51.847 I/WiseTV  ( 3716): catchup programs channel=News One HD marked=108 offered=108 from guide=0
+12-19 08:03:51.850 I/WiseTV  ( 3716): catchup list channel=News One HD programs=108
+12-19 08:03:53.160 I/WiseTV  ( 3716): video off (background audio)
+12-19 08:03:53.162 I/WiseTV  ( 3716): dropped 4 video frames in 37750ms
+12-19 08:04:09.602 I/WiseTV  ( 3716): timeshift stop id=3
+12-19 08:04:09.605 I/WiseTV  ( 3716): player state=IDLE live=true size=0x0
+12-19 08:04:09.612 I/WiseTV  ( 3716): catchup channel=News One HD start=2026-12-19:00-30 minutes=30 style=path
+12-19 08:04:09.612 I/WiseTV  ( 3716): play catchup channel=News One HD title=City Desk
+12-19 08:04:09.613 I/WiseTV  ( 3716): play kind=catchup title=City Desk [News One HD · Today 5:30 AM] from=0s
+12-19 08:04:09.613 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:04:09.618 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:04:09.864 I/WiseTV  ( 3716): video on
+12-19 08:04:09.946 I/WiseTV  ( 3716): screen Player
+12-19 08:04:10.022 I/WiseTV  ( 3716): audio decoder c2.android.aac.decoder
+12-19 08:04:10.022 I/WiseTV  ( 3716): audio format audio/mp4a-latm 1ch 48000Hz passthrough=false
+12-19 08:04:10.022 I/WiseTV  ( 3716): player state=READY live=false size=0x0
+12-19 08:04:10.185 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:04:10.185 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 08:04:13.366 I/WiseTV  ( 3716): dropped 11 video frames in 3479ms
+12-19 08:04:16.450 I/WiseTV  ( 3716): player state=IDLE live=false size=854x480
+12-19 08:04:16.450 I/WiseTV  ( 3716): catchup jump to=12s minute=1
+12-19 08:04:16.855 I/WiseTV  ( 3716): catchup channel=News One HD start=2026-12-19:00-31 minutes=29 style=path jump=1min
+12-19 08:04:16.855 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:04:16.859 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:04:17.402 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:04:17.403 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 08:04:17.433 I/WiseTV  ( 3716): audio decoder c2.android.aac.decoder
+12-19 08:04:17.433 I/WiseTV  ( 3716): audio format audio/mp4a-latm 1ch 48000Hz passthrough=false
+12-19 08:04:17.532 I/WiseTV  ( 3716): player state=READY live=false size=854x480
+12-19 08:05:17.138 I/WiseTV  ( 3716): player state=IDLE live=false size=854x480
+12-19 08:05:17.144 I/WiseTV  ( 3716): catchup jump to=128s minute=3
+12-19 08:05:17.557 I/WiseTV  ( 3716): catchup channel=News One HD start=2026-12-19:00-33 minutes=27 style=path jump=3min
+12-19 08:05:17.557 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:05:17.564 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:05:18.678 I/WiseTV  ( 3716): player state=IDLE live=false size=0x0
+12-19 08:05:18.679 I/WiseTV  ( 3716): catchup jump to=190s minute=4
+12-19 08:05:19.081 I/WiseTV  ( 3716): catchup channel=News One HD start=2026-12-19:00-34 minutes=26 style=path jump=4min
+12-19 08:05:19.081 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:05:19.085 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:05:26.124 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:05:26.124 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 08:05:26.228 I/WiseTV  ( 3716): audio decoder c2.android.aac.decoder
+12-19 08:05:26.228 I/WiseTV  ( 3716): audio format audio/mp4a-latm 1ch 48000Hz passthrough=false
+12-19 08:05:26.275 I/WiseTV  ( 3716): player state=READY live=false size=854x480
+12-19 08:05:34.337 I/WiseTV  ( 3716): player state=IDLE live=false size=854x480
+12-19 08:05:34.337 I/WiseTV  ( 3716): catchup jump to=257s minute=5
+12-19 08:05:34.739 I/WiseTV  ( 3716): catchup channel=News One HD start=2026-12-19:00-35 minutes=25 style=path jump=5min
+12-19 08:05:34.739 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:05:34.743 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:05:44.744 I/WiseTV  ( 3716): catchup stuck at=300s loading
+12-19 08:05:44.745 I/WiseTV  ( 3716): player state=IDLE live=false size=0x0
+12-19 08:05:44.746 I/WiseTV  ( 3716): catchup jump to=300s minute=5 again=1
+12-19 08:05:45.747 I/WiseTV  ( 3716): catchup channel=News One HD start=2026-12-19:00-35 minutes=25 style=path jump=5min
+12-19 08:05:45.748 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:05:45.750 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:06:00.750 I/WiseTV  ( 3716): catchup stuck at=300s loading
+12-19 08:06:00.752 I/WiseTV  ( 3716): player state=IDLE live=false size=0x0
+12-19 08:06:00.753 I/WiseTV  ( 3716): catchup jump to=300s minute=5 again=2
+12-19 08:06:02.754 I/WiseTV  ( 3716): catchup channel=News One HD start=2026-12-19:00-35 minutes=25 style=path jump=5min
+12-19 08:06:02.754 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:06:02.757 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:06:03.291 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:06:03.291 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 08:06:03.315 I/WiseTV  ( 3716): audio decoder c2.android.aac.decoder
+12-19 08:06:03.315 I/WiseTV  ( 3716): audio format audio/mp4a-latm 1ch 48000Hz passthrough=false
+12-19 08:06:03.406 I/WiseTV  ( 3716): player state=READY live=false size=854x480
+12-19 08:06:11.150 I/WiseTV  ( 3716): player state=IDLE live=false size=854x480
+12-19 08:06:11.150 I/WiseTV  ( 3716): catchup jump to=317s minute=6
+12-19 08:06:11.557 I/WiseTV  ( 3716): catchup channel=News One HD start=2026-12-19:00-36 minutes=24 style=path jump=6min
+12-19 08:06:11.557 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:06:11.561 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:06:16.585 I/WiseTV  ( 3716): player error=ERROR_CODE_IO_BAD_HTTP_STATUS cause=HttpDataSource$InvalidResponseCodeException: Response code: 403
+12-19 08:06:16.586 I/WiseTV  ( 3716): catchup jump to=360s minute=6 again=1
+12-19 08:06:16.587 I/WiseTV  ( 3716): player state=IDLE live=false size=0x0
+12-19 08:06:17.588 I/WiseTV  ( 3716): catchup channel=News One HD start=2026-12-19:00-36 minutes=24 style=path jump=6min
+12-19 08:06:17.588 I/WiseTV  ( 3716): video fix in use fix=1
+12-19 08:06:17.591 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:06:20.136 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:06:20.136 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 08:06:20.160 I/WiseTV  ( 3716): audio decoder c2.android.aac.decoder
+12-19 08:06:20.160 I/WiseTV  ( 3716): audio format audio/mp4a-latm 1ch 48000Hz passthrough=false
+12-19 08:06:20.329 I/WiseTV  ( 3716): player state=READY live=false size=854x480
+12-19 08:06:23.662 I/WiseTV  ( 3716): screen CatchUp(channelId=1)
+12-19 08:06:23.887 I/WiseTV  ( 3716): catchup programs channel=News One HD marked=108 offered=108 from guide=0
+12-19 08:06:23.888 I/WiseTV  ( 3716): catchup list channel=News One HD programs=108
+12-19 08:06:24.889 I/WiseTV  ( 3716): video off (background audio)
+12-19 08:06:25.676 I/WiseTV  ( 3716): video on
+12-19 08:06:25.717 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 08:06:25.717 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 08:06:25.745 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:06:25.853 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:06:25.853 I/WiseTV  ( 3716): video format video/avc avc1.42C01E 854x480 -1.0fps
+12-19 08:06:26.527 I/WiseTV  ( 3716): player state=READY live=false size=854x480
+12-19 08:06:34.763 I/WiseTV  ( 3716): screen Main(section=MOVIES)
+12-19 08:06:36.257 I/WiseTV  ( 3716): video off (background audio)
+12-19 08:06:41.231 I/WiseTV  ( 3716): vod open 101
+12-19 08:06:41.238 I/WiseTV  ( 3716): screen MovieDetail(playlistId=1, streamId=101)
+12-19 08:06:46.754 I/WiseTV  ( 3716): play kind=movie title=Test Movie 1 (2001) [] from=0s
+12-19 08:06:46.759 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:06:46.870 I/WiseTV  ( 3716): video on
+12-19 08:06:46.918 I/WiseTV  ( 3716): screen Player
+12-19 08:06:47.209 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:06:47.210 I/WiseTV  ( 3716): video format video/avc avc1.42C01F 1280x720 24.0fps
+12-19 08:06:47.259 I/WiseTV  ( 3716): audio decoder c2.android.aac.decoder
+12-19 08:06:47.259 I/WiseTV  ( 3716): audio format audio/mp4a-latm 1ch 48000Hz passthrough=false
+12-19 08:06:47.541 I/WiseTV  ( 3716): player state=READY live=false size=1280x720
+12-19 08:06:53.729 I/WiseTV  ( 3716): screen MovieDetail(playlistId=1, streamId=101)
+12-19 08:06:54.994 I/WiseTV  ( 3716): video off (background audio)
+12-19 08:06:55.295 I/WiseTV  ( 3716): screen Main(section=MOVIES)
+12-19 08:06:55.295 I/WiseTV  ( 3716): screen Main(section=MOVIES)
+12-19 08:07:00.439 I/WiseTV  ( 3716): screen Main(section=SERIES)
+12-19 08:07:06.625 I/WiseTV  ( 3716): vod open 201
+12-19 08:07:06.638 I/WiseTV  ( 3716): screen SeriesDetail(playlistId=1, seriesId=201)
+12-19 08:07:11.128 I/WiseTV  ( 3716): screen Main(section=SERIES)
+12-19 08:07:11.128 I/WiseTV  ( 3716): screen Main(section=SERIES)
+12-19 08:07:14.010 I/WiseTV  ( 3716): screen Main(section=SEARCH)
+12-19 08:07:26.584 I/WiseTV  ( 3716): screen Main(section=SETTINGS)
+12-19 08:07:37.102 I/WiseTV  ( 3716): plex pin shown
+12-19 08:07:42.610 I/WiseTV  ( 3716): plex linked user=jonathan
+12-19 08:07:43.183 I/WiseTV  ( 3716): plex servers selected: Home Plex, Friend's Plex
+12-19 08:07:43.187 I/WiseTV  ( 3716): plex try http://10.0.2.2:8080/plexsrv2 local=false relay=false ok=true
+12-19 08:07:43.188 I/WiseTV  ( 3716): plex connected Friend's Plex via http://10.0.2.2:8080/plexsrv2 local=false
+12-19 08:07:43.425 I/WiseTV  ( 3716): plex try https://192-0-2-10.abc.plex.direct:32400 local=true relay=false ok=false
+12-19 08:07:43.927 I/WiseTV  ( 3716): plex try http://10.0.2.2:8080/plexsrv local=true relay=false ok=true
+12-19 08:07:43.928 I/WiseTV  ( 3716): plex connected Home Plex via http://10.0.2.2:8080/plexsrv local=true
+12-19 08:07:51.389 I/WiseTV  ( 3716): screen Main(section=MOVIES)
+12-19 08:08:05.826 I/WiseTV  ( 3716): video on
+12-19 08:08:05.840 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 08:08:05.970 I/WiseTV  ( 3716): video decoder c2.goldfish.h264.decoder
+12-19 08:08:05.971 I/WiseTV  ( 3716): video format video/avc avc1.42C01F 1280x720 24.0fps
+12-19 08:08:05.971 I/WiseTV  ( 3716): player state=BUFFERING live=false size=0x0
+12-19 08:08:06.813 I/WiseTV  ( 3716): player state=READY live=false size=1280x720
+12-19 08:08:16.345 I/WiseTV  ( 3716): favorite News One HD -> true
+12-19 08:08:25.882 I/WiseTV  ( 3716): favorite World Report (HLS) -> true
+12-19 08:08:35.384 I/WiseTV  ( 3716): favorite Capital News -> true
+12-19 08:08:47.314 I/WiseTV  ( 3716): screen ReorderFavorites(playlistId=1)
+12-19 08:08:48.746 I/WiseTV  ( 3716): video off (background audio)
+12-19 08:08:48.747 I/WiseTV  ( 3716): dropped 3 video frames in 41964ms
+12-19 08:08:50.760 I/WiseTV  ( 3716): player state=ENDED live=false size=0x0
+12-19 08:08:55.502 I/WiseTV  ( 3716): favorites reordered: Sports Arena, World Report (HLS), Capital News, News One HD
+12-19 08:08:56.958 I/WiseTV  ( 3716): video on
+12-19 08:08:56.965 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 08:08:56.965 I/WiseTV  ( 3716): screen Main(section=LIVE)
+12-19 08:09:00.795 I/WiseTV  ( 3716): screen Main(section=SETTINGS)
+12-19 08:09:02.289 I/WiseTV  ( 3716): video off (background audio)
+12-19 08:09:07.676 I/WiseTV  ( 3716): screen Backup
+12-19 08:09:16.828 I/WiseTV  ( 3716): backup made playlists=1 favorites=4 logins=true
+12-19 08:09:23.815 I/WiseTV  ( 3716): backup saved
+12-19 08:09:25.878 I/WiseTV  ( 3716): screen Main(section=SETTINGS)
+12-19 08:09:25.878 I/WiseTV  ( 3716): screen Main(section=SETTINGS)
+12-19 08:09:52.237 I/WiseTV  ( 3716): update available 9.9.9
+12-19 08:09:57.082 I/WiseTV  ( 3716): update ready 9.9.9
+12-19 08:10:03.495 I/WiseTV  (11841): media session started
+12-19 08:10:03.498 I/WiseTV  (11841): screen Main(section=LIVE)
+12-19 08:10:03.498 I/WiseTV  (11841): video off (background audio)
+12-19 08:10:03.687 I/WiseTV  (11841): screen Main(section=LIVE)
+12-19 08:10:03.924 I/WiseTV  (11841): screen AddPlaylist
+12-19 08:10:04.045 I/WiseTV  (11841): update available 9.9.9
+12-19 08:10:06.259 I/WiseTV  (11841): update ready 9.9.9
+12-19 08:10:29.623 I/WiseTV  (11841): screen Backup
+12-19 08:10:40.447 I/WiseTV  (11841): backup opened from=Phone
+12-19 08:11:09.885 I/WiseTV  (11841): sync done playlist=1
+12-19 08:11:09.887 I/WiseTV  (11841): restore done playlists=1 of 1 favorites=4 gone=0 from=Phone
+12-19 08:11:10.420 I/WiseTV  (11841): epg done playlist=1 programmes=653
+12-19 08:11:14.712 I/WiseTV  (11841): screen Main(section=LIVE)
+12-19 08:11:14.713 I/WiseTV  (11841): screen Main(section=LIVE)
