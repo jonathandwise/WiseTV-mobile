@@ -73,6 +73,11 @@ class M3uParserTest {
 }
 
 class XtreamApiTest {
+    @Test fun loginsInStreamAddresses() {
+        assertEquals("ordinary logins stay as they are", "joe+tv@mail.com:1!", XtreamApi.pathPart("joe+tv@mail.com:1!"))
+        assertEquals("a%2Fb%3Fc%23d%20e%2541%C3%A9", XtreamApi.pathPart("a/b?c#d e%41\u00E9"))
+    }
+
     @Test fun normalizeServer() {
         assertEquals("http://host:8080", XtreamApi.normalizeServer("host:8080/"))
         assertEquals("https://host", XtreamApi.normalizeServer(" https://host/player_api.php?username=a "))

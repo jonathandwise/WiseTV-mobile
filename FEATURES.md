@@ -6,7 +6,7 @@ This file is identical in all three repos. Update it in all three whenever a fea
 
 ✓ = has it · — = missing (could be added) · n/a = doesn't apply, or left out on purpose (reason in the note)
 
-Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0). Network-folder recording added 2026-12-10 (Fire TV 1.0.35, Windows 1.4.0). Timeshift and catch-up added 2026-12-11 (Fire TV 1.0.38, Windows 1.5.0–1.5.1, Phone 1.2.0). Fixes from an outside code review 2026-12-18 (Fire TV 1.0.43, Windows 1.5.5, Phone 1.2.4).
+Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0). Network-folder recording added 2026-12-10 (Fire TV 1.0.35, Windows 1.4.0). Timeshift and catch-up added 2026-12-11 (Fire TV 1.0.38, Windows 1.5.0–1.5.1, Phone 1.2.0). Fixes from an outside code review 2026-12-18 (Fire TV 1.0.43–1.0.44, Windows 1.5.5–1.5.6, Phone 1.2.4–1.2.5).
 
 ## Playlists
 
@@ -40,6 +40,7 @@ Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0). 
 | Record to a network folder (Windows file sharing, e.g. the Plex server) | ✓ | ✓ | n/a | Fire TV: Settings > Recording > Network folder (built-in SMB client). Windows: choose a \\\\server\\share folder as the recordings folder |
 | Plex-style names (Show/Season 01/Show - S01E05 - Title, or Show - date), temporary .partial name until finished | ✓ | ✓ | n/a | Same naming rules in `PlexNames.kt` / `plexnames.js` (keep them in step). Fire TV: on by default for the network folder; Windows: off by default |
 | Network folder away when a recording starts: records locally instead, with a note | ✓ | ✓ | n/a | |
+| HLS streams keep their place through dropped connections (nothing repeated or skipped that the provider still has); a stream that has ended isn't recorded over and over | ✓ | ✓ | ✓ | Phone: timeshift only. `StreamCapture.kt` (shared by Fire TV and Phone) / `recorder.js` |
 | Network folder drops out during a recording: nothing lost | ✓ | ✓ | n/a | Fire TV buffers, spools to the Fire Stick and copies across later. If WiseTV is also killed during the outage, up to 24 MB held in memory is lost and the recording carries on after a short gap. Windows continues the recording in Videos\\WiseTV (two files) |
 
 ## Playing video
@@ -60,6 +61,15 @@ Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0). 
 | Catch-up (Xtream archive): "Watch from the start", list of past programs, ↺ on channels | ✓ | ✓ | ✓ | Start time in the provider's own time zone (from its listings). Menus list catch-up after the recording entries. Providers send catch-up as a stream that can't be jumped in, so a jump asks for the program from a later whole minute (Windows seeks exactly within what mpv already holds). Catch-up starts with the playlist's learned live stream fix. A test request finds the provider's address style once per playlist and start of the app; after that the program is asked for directly |
 | Catch-up while a recording uses the connection: the recording-in-use message, without stopping the picture or asking the provider | ✓ | ✓ | n/a | No recording on the phone |
 
+## Screens
+
+| Feature | Fire TV | Windows | Phone | Notes |
+|---|---|---|---|---|
+| Leaving the channel groups screen any way (Back, Esc) loads the guide for groups just turned on, like Done | ✓ | ✓ | ✓ | |
+| "Update now" carries on after leaving the Playlists screen | ✓ | ✓ | ✓ | |
+| Coming back to a screen puts the highlight on the row it was on | ✓ | n/a | n/a | Settings, Recordings, Catch-up list, Plex shows, Movies/Series, Search. Remote only |
+| Screen stays awake only while something plays | ✓ | ✓ | ✓ | Fire TV: also while live TV is paused, for as long as timeshift keeps it (asleep, the TV stops WiseTV and the buffer is gone). Windows: mpv does this by itself |
+
 ## Movies, series, search and Plex
 
 | Feature | Fire TV | Windows | Phone | Notes |
@@ -76,6 +86,6 @@ Last full audit: 2026-12-08 (Fire TV build 1.0.34, Windows 1.3.0, Phone 1.1.0). 
 
 | Feature | Fire TV | Windows | Phone | Notes |
 |---|---|---|---|---|
-| Updates itself from GitHub | ✓ | ✓ | ✓ | Fire TV: `wisetv-releases`. Windows / Phone: their own repo's releases |
+| Updates itself from GitHub | ✓ | ✓ | ✓ | Fire TV: `wisetv-releases`. Windows / Phone: their own repo's releases. A newer version replaces one that's downloaded but not installed yet |
 | Updates never erase playlists, favorites or progress | ✓ | ✓ | ✓ | Android: Room schema committed, no destructive fallback. Windows: tables are only ever added to (`CREATE TABLE IF NOT EXISTS`) |
 | American English ("program", "canceled") | ✓ | ✓ | ✓ | |

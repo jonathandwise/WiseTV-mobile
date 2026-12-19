@@ -598,7 +598,7 @@ private fun OptionsSheet(
             onDismiss = close,
         )
         Sheet.INFO -> {
-            LaunchedEffect(Unit) { L.i("stream info shown") }
+            LaunchedEffect(Unit) { L.i("stream info shown audio=${pm.audioDecoderName}") }
             val fix = pm.activeFix
             ChoiceSheet(
                 "Stream info",

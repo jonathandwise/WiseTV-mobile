@@ -60,6 +60,11 @@ class TimeshiftSession(private val g: AppGraph, private val source: String, priv
                 segmenter.feed(buf, 0, len)
             }
         },
+        onFinished = {
+            // A clip (a "channel offline" notice, say), not a live stream: the player can play that itself.
+            if (!unsupported && !stopped) L.i("timeshift: this stream isn't live; playing it directly")
+            unsupported = true
+        },
     )
 
     /** The local live HLS address the player reads. */

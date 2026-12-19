@@ -1,5 +1,6 @@
 package com.wisetv.mobile.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -73,7 +74,6 @@ fun PlaylistsScreen(app: AppState) {
     val playlists by g.db.playlists().observeAll().collectAsState(initial = emptyList())
     var open by remember { mutableStateOf<PlaylistEntity?>(null) }
     var confirmDelete by remember { mutableStateOf<PlaylistEntity?>(null) }
-    val scope = rememberCoroutineScope()
 
     Column(Modifier.fillMaxSize().background(Pal.Bg).statusBarsPadding()) {
         TopBar("Playlists", onBack = { app.nav.pop() }) {
@@ -106,7 +106,9 @@ fun PlaylistsScreen(app: AppState) {
                     })
                 }
                 add(Choice("Update now", icon = Icons.Filled.Refresh) {
-                    scope.launch {
+                    app.showToast("Updating ${p.name}…")
+                    // Not tied to this screen: leaving it mustn't stop the update.
+                    app.scope.launch {
                         try {
                             g.sync.syncPlaylist(p.id, withEpg = true)
                             app.showToast("${p.name} updated")
@@ -132,7 +134,7 @@ fun PlaylistsScreen(app: AppState) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = null
-                    scope.launch {
+                    app.scope.launch {
                         val cur = g.playback.nowPlaying.value
                         if (cur != null) g.playback.stop()
                         g.repo.deletePlaylist(p.id)
@@ -175,6 +177,9 @@ fun ManageGroupsScreen(app: AppState, pid: Long, kind: String, firstRun: Boolean
         else -> "series categories"
     }
     val visible = groups.count { !it.hidden }
+
+    // Going back is as good as Done: groups that were just turned on need their guide.
+    BackHandler(enabled = !firstRun) { done() }
 
     Column(Modifier.fillMaxSize().background(Pal.Bg).statusBarsPadding()) {
         TopBar(if (firstRun) "Choose your groups" else "Show or hide $what", onBack = if (firstRun) null else ({ done() })) {

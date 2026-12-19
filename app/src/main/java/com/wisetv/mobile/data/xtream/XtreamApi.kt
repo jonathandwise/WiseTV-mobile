@@ -84,6 +84,9 @@ class XtreamApi(
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+    /** The login as it goes in stream addresses, where "/", "?", "#", "%" or a space would break them. */
+    private val login = pathPart(username) + "/" + pathPart(password)
+
     fun apiUrl(action: String? = null, extra: String = ""): String = buildString {
         append(base).append("/player_api.php?username=").append(enc(username))
         append("&password=").append(enc(password))
@@ -92,7 +95,7 @@ class XtreamApi(
     }
 
     fun epgUrl(): String = "$base/xmltv.php?username=${enc(username)}&password=${enc(password)}"
-    fun liveUrl(streamId: String, ext: String) = "$base/live/$username/$password/$streamId.$ext"
+    fun liveUrl(streamId: String, ext: String) = "$base/live/$login/$streamId.$ext"
 
     /**
      * Catch-up address for a past program. [start] is "YYYY-MM-DD:HH-MM" in the server's own time
@@ -103,7 +106,7 @@ class XtreamApi(
             "$base/streaming/timeshift.php?username=${enc(username)}&password=${enc(password)}" +
                 "&stream=${enc(streamId)}&start=${enc(start)}&duration=$minutes"
         } else {
-            "$base/timeshift/${enc(username)}/${enc(password)}/$minutes/$start/$streamId.$ext"
+            "$base/timeshift/$login/$minutes/$start/$streamId.$ext"
         }
 
     /** A program from the provider's own listings (get_simple_data_table). */
@@ -145,8 +148,8 @@ class XtreamApi(
             )
         }
     }
-    fun movieUrl(streamId: String, ext: String) = "$base/movie/$username/$password/$streamId.$ext"
-    fun episodeUrl(episodeId: String, ext: String) = "$base/series/$username/$password/$episodeId.$ext"
+    fun movieUrl(streamId: String, ext: String) = "$base/movie/$login/$streamId.$ext"
+    fun episodeUrl(episodeId: String, ext: String) = "$base/series/$login/$episodeId.$ext"
 
     private fun open(url: String): Response {
         val r = try {
@@ -320,6 +323,18 @@ class XtreamApi(
         fun inUseMessage(max: Int): String =
             "Your provider's " + (if (max == 1) "1 connection is" else "$max connections are") +
                 " in use by another app or device (WiseTV or TiviMate on your TV, say). Stop watching there, then try again."
+
+        /**
+         * [s] as one part of an address's path. Only what can't stand there is encoded, so ordinary
+         * logins (e-mail addresses included) give the same addresses as ever.
+         */
+        fun pathPart(s: String): String = buildString {
+            for (b in s.toByteArray(Charsets.UTF_8)) {
+                val c = (b.toInt() and 0xFF).toChar()
+                if (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-._~!$&'()*+,;=:@") append(c)
+                else append('%').append("0123456789ABCDEF"[c.code shr 4]).append("0123456789ABCDEF"[c.code and 15])
+            }
+        }
 
         fun normalizeServer(input: String): String {
             var s = input.trim()

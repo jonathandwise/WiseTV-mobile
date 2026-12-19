@@ -327,12 +327,16 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
                 L.i("audio decoder $decoderName")
             }
 
+            override fun onAudioDecoderReleased(eventTime: AnalyticsListener.EventTime, decoderName: String) {
+                // (The next stream's decoder may have been set up already.)
+                if (audioDecoderName == decoderName) audioDecoderName = null
+            }
+
             override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
                 L.i("video format ${format.sampleMimeType} ${format.codecs} ${format.width}x${format.height} ${format.frameRate}fps")
             }
 
             override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
-                audioDecoderName = null
                 L.i("audio format ${format.sampleMimeType} ${format.channelCount}ch ${format.sampleRate}Hz passthrough=$passthroughEnabled")
             }
 
@@ -406,7 +410,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
             if (ts.unsupported || ts.failedAtStart || stuck) {
                 val direct = timeshiftSource
                 stopTimeshift()
-                L.i("timeshift off for channel=${src.channel.name}: ${if (ts.unsupported) "not MPEG-TS" else if (stuck) "nothing playable in the stream" else ts.lastError}")
+                L.i("timeshift off for channel=${src.channel.name}: ${if (ts.unsupported) "not a live MPEG-TS stream" else if (stuck) "nothing playable in the stream" else ts.lastError}")
                 // Next time, don't wait for the same thing again.
                 if (stuck) noTimeshift += src.channel.url
                 if (direct != null) start(direct, src.channel.userAgent, 0, live = true)
@@ -540,6 +544,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         }
         L.i("play kind=${item.kind} title=${item.title} [${item.subtitle.orEmpty()}] from=${startPosMs / 1000}s")
         catchUpOffsetMs = 0
+        catchUpTurn++
         start(item.url, item.userAgent, if (item.catchUp != null) 0 else startPosMs, live = false)
     }
 
@@ -703,6 +708,8 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     // ---------------------------------------------------------------- catch-up
     /** Where the current catch-up stream starts within its program, in ms (a whole number of minutes). */
     private var catchUpOffsetMs = 0L
+    /** Counts catch-up starts and jumps, so a jump whose address arrives late can't replace a newer one. */
+    private var catchUpTurn = 0
     private val catchUpItem: VodPlayable? get() = (nowPlaying.value as? Source.Vod)?.item?.takeIf { it.catchUp != null }
 
     /**
@@ -720,6 +727,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         val ua = currentUa
         player.stop()
         catchUpOffsetMs = minute * 60_000L
+        val turn = ++catchUpTurn
         L.i("catchup jump to=${targetMs / 1000}s minute=$minute")
         g.appScope.launch {
             try {
@@ -727,7 +735,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
                 val pl = g.db.playlists().get(ch.playlistId) ?: return@launch
                 val ext = if (g.settings.liveFormat == "m3u8") "m3u8" else "ts"
                 val url = g.catchUp.urlFor(pl, ch, ref.program, ext, minute)
-                main.post { if (catchUpItem?.key == item.key) start(url, ua, 0, live = false) }
+                main.post { if (catchUpItem?.key == item.key && turn == catchUpTurn) start(url, ua, 0, live = false) }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 L.i("catchup jump failed: ${e.message}")
@@ -987,6 +995,11 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     private fun scheduleRetry(src: Source.Live) {
         main.removeCallbacks(stallCheck)
         if (connBlocked) return
+        if (timeshift?.unsupported == true) {
+            // The channel turned into something that can't be timeshifted (a notice clip, say).
+            timeshiftWatch.run()
+            return
+        }
         if (retries >= 8) {
             events.tryEmit(Event.Error("This channel isn't responding. Try another channel or try again later."))
             return

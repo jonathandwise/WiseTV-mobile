@@ -341,7 +341,7 @@ def run():
     if opened:
         m = mark()
         if tap("Stream info", timeout=4, scroll=True):
-            check("Stream info opens", wait_log(r"stream info shown", 8, m))
+            check("Stream info opens, with the audio decoder's name", wait_log(r"stream info shown audio=\S*aac", 8, m), last_log(r"stream info shown", m) or "")
             time.sleep(2)
             check("Stream info shows the video decoder", find("Decoder", timeout=4) is not None)
             shot("stream-info")

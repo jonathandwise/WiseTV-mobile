@@ -66,16 +66,17 @@ class Updater(private val ctx: Context, private val g: AppGraph) {
     }
 
     private fun doCheck(userAsked: Boolean) {
-        val current = state.value
-        if (current is State.Ready && current.file.exists()) return
-        state.value = State.Checking
+        // One that's downloaded but not installed yet: a newer one takes its place, else it stays.
+        val ready = (state.value as? State.Ready)?.takeIf { it.file.exists() }
+        if (ready == null) state.value = State.Checking
         val info = try {
             fetchInfo()
         } catch (e: Exception) {
             L.i("update check failed: ${e.message}")
-            state.value = if (userAsked) State.Failed("Couldn't check for updates: ${e.message}") else State.Idle
+            if (ready == null) state.value = if (userAsked) State.Failed("Couldn't check for updates: ${e.message}") else State.Idle
             return
         }
+        if (ready != null && (info == null || info.versionCode <= ready.info.versionCode)) return
         if (info == null || info.versionCode <= BuildConfig.VERSION_CODE) {
             L.i("update none (installed ${BuildConfig.VERSION_CODE}, latest ${info?.versionCode})")
             state.value = State.UpToDate(System.currentTimeMillis())
@@ -92,7 +93,7 @@ class Updater(private val ctx: Context, private val g: AppGraph) {
         } catch (e: Exception) {
             file.delete()
             L.i("update download failed: ${e.message}")
-            state.value = State.Failed("Couldn't download the update: ${e.message}")
+            state.value = ready ?: State.Failed("Couldn't download the update: ${e.message}")
         }
     }
 
