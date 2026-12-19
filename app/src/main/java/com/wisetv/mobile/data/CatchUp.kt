@@ -53,11 +53,13 @@ class CatchUp(private val http: Http) {
      */
     suspend fun urlFor(pl: PlaylistEntity, ch: ChannelEntity, program: Program, ext: String, offsetMinutes: Int = 0): String = withContext(Dispatchers.IO) {
         val api = api(pl)
-        var start = program.serverStart?.let { fromServerText(it) }
+        val key = "${pl.id}:${ch.streamKey}:${program.start}"
+        var start = program.serverStart?.let { fromServerText(it) } ?: starts[key]
         if (start == null) {
             start = runCatching { programs(pl, ch).firstOrNull { kotlin.math.abs(it.start - program.start) < 90_000 }?.serverStart }
                 .onFailure { L.i("catchup listings failed: ${it.message}") }
                 .getOrNull()?.let { fromServerText(it) }
+                ?.also { starts[key] = it }
         }
         if (start == null) start = inZone(program.start, pl.serverTimezone)
         val total = ((program.stop - program.start + 59_999) / 60_000).toInt().coerceAtLeast(1)
@@ -92,8 +94,11 @@ class CatchUp(private val http: Http) {
         throw IOException(problem(answer))
     }
 
+    /** Programs' starts in the provider's clock, as found in its listings: a jump needn't fetch them again. */
+    private val starts = ConcurrentHashMap<String, String>()
+
     /** Which address style each playlist's server takes (true: timeshift.php), once a test request found it. */
-    private val styles = java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
+    private val styles = ConcurrentHashMap<Long, Boolean>()
 
     companion object {
         const val DAY = 24 * 60 * 60_000L
@@ -103,10 +108,28 @@ class CatchUp(private val http: Http) {
         /** How providers answer when a connection isn't allowed (as opposed to not having the program). */
         private val REFUSALS = setOf(401, 403, 429)
 
-        /** Why a catch-up program didn't play, from the HTTP status the provider answered with (0: none). */
-        fun problem(httpStatus: Int): String =
+        const val NOT_SENDING = "Your provider isn't sending this part of the program. Try again in a moment, or jump to another part."
+
+        /**
+         * Why a catch-up program didn't play, from the HTTP status the provider answered with (0: none).
+         * [jumped]: it did play, and this was a jump to another part.
+         */
+        fun problem(httpStatus: Int, jumped: Boolean = false): String =
             if (httpStatus in REFUSALS) REFUSED
+            else if (jumped) NOT_SENDING
             else "Your provider didn't have this program. It may be older than the channel's catch-up, or not saved."
+
+        /**
+         * Which minute of a program (from [start] to [stop]) to ask the provider for, to jump from
+         * [fromMs] to [targetMs], both counted from its start: going forward the next whole minute, going
+         * back (or staying) the one it's in. Never past the program's last minute or, when it's still on,
+         * the last one the provider has finished saving. Null: there's nothing further on to jump to.
+         */
+        fun jumpMinute(fromMs: Long, targetMs: Long, start: Long, stop: Long, now: Long = System.currentTimeMillis()): Int? {
+            val last = minOf((stop - start - 1) / 60_000, (now - start) / 60_000 - 1).coerceAtLeast(0)
+            if (targetMs <= fromMs) return (targetMs.coerceAtLeast(0) / 60_000).coerceAtMost(last).toInt()
+            return ((targetMs + 59_999) / 60_000).coerceAtMost(last).takeIf { it * 60_000 > fromMs }?.toInt()
+        }
 
         /** "YYYY-MM-DD:HH-MM" moved on by [minutes] (plain clock arithmetic in the server's own time). */
         fun shift(text: String, minutes: Int): String {

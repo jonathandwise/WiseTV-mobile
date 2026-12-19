@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 
 /**
@@ -230,7 +231,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         L.i("video fix set $key fix=$mask")
         val url = currentUrl ?: return
         if (catchUpItem != null && !catchUpSeekable()) {
-            jumpCatchUp(positionMs(), forward = false)
+            jumpCatchUp(positionMs(), positionMs())
             return
         }
         val pos = if (currentLive) 0 else player.currentPosition
@@ -351,15 +352,25 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) = handleError(error)
 
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                // The connection broke in a stream without a length: the player starts it over, which for a
+                // past program means going back to where you last jumped to. Carry on from here instead.
+                if (reason != Player.DISCONTINUITY_REASON_INTERNAL || catchUpItem == null || new.positionMs > old.positionMs - 5_000) return
+                L.i("catchup cut off at=${(catchUpOffsetMs + old.positionMs) / 1000}s")
+                if (!retryCatchUp(catchUpOffsetMs + old.positionMs)) giveUpCatchUp()
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 L.i("player state=${stateName(state)} live=$currentLive size=${player.videoSize.width}x${player.videoSize.height}")
                 main.removeCallbacks(stallCheck)
                 when (state) {
                     Player.STATE_READY -> {
-                        retries = 0
+                        main.removeCallbacks(catchUpWatch)
+                        inStreamJump = null
+                        if (catchUpItem == null) retries = 0
                         if (hlsActive) currentUrl?.let { hlsUrls += it }
                     }
-                    Player.STATE_BUFFERING -> if (currentLive) main.postDelayed(stallCheck, 20_000)
+                    Player.STATE_BUFFERING -> if (currentLive) main.postDelayed(stallCheck, 20_000) else watchCatchUp()
                     Player.STATE_ENDED -> when (val src = nowPlaying.value) {
                         is Source.Live -> scheduleRetry(src)
                         is Source.Vod -> {
@@ -544,7 +555,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         }
         L.i("play kind=${item.kind} title=${item.title} [${item.subtitle.orEmpty()}] from=${startPosMs / 1000}s")
         catchUpOffsetMs = 0
-        catchUpTurn++
+        catchUpStuckAt = 0
         start(item.url, item.userAgent, if (item.catchUp != null) 0 else startPosMs, live = false)
     }
 
@@ -664,6 +675,10 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         }
         if (player.playbackState == Player.STATE_IDLE && nowPlaying.value != null) {
             // Stopped by an error or after reconnecting gave up: start again.
+            if (catchUpItem != null) {
+                if (!catchUpJumping) jumpCatchUp(positionMs(), positionMs()) // (a jump on its way plays by itself)
+                return
+            }
             retries = 0
             connBlocked = false
             currentUrl?.let { start(it, currentUa, if (currentLive) 0 else player.currentPosition, currentLive, forceHls = hlsActive, isRetry = true) }
@@ -681,9 +696,12 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     /** Position in what's playing, in ms (for catch-up, from the start of the program). */
     fun positionMs(): Long = when {
         casting -> g.cast.positionMs()
-        catchUpItem != null -> catchUpOffsetMs + player.currentPosition
-        else -> player.currentPosition
+        else -> localPositionMs()
     }
+
+    /** [positionMs] of the player on this phone, also once casting has begun. */
+    private fun localPositionMs(): Long =
+        if (catchUpItem != null) catchUpOffsetMs + (if (catchUpJumping) 0 else player.currentPosition) else player.currentPosition
 
     /** Length of what's playing in ms, 0 if unknown (for catch-up, the program's length). */
     fun durationMs(): Long = when {
@@ -697,9 +715,16 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         when {
             casting -> g.cast.seek(target)
             catchUpItem != null -> {
+                val from = positionMs()
                 val inStream = target - catchUpOffsetMs
-                if (catchUpSeekable() && inStream >= 0 && inStream <= player.duration) player.seekTo(inStream)
-                else jumpCatchUp(target, forward = target > positionMs())
+                if (jumpsInStream(inStream)) {
+                    L.i("catchup seek to=${target / 1000}s in the stream")
+                    inStreamJump = Jump(from, target)
+                    player.seekTo(inStream)
+                    watchCatchUp()
+                } else {
+                    jumpCatchUp(target, from)
+                }
             }
             else -> player.seekTo(target)
         }
@@ -709,44 +734,134 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     /** Where the current catch-up stream starts within its program, in ms (a whole number of minutes). */
     private var catchUpOffsetMs = 0L
     /** Counts catch-up starts and jumps, so a jump whose address arrives late can't replace a newer one. */
+    @Volatile
     private var catchUpTurn = 0
+    /** A jump is on its way: its stream hasn't started, and the player still has the previous one's position. */
+    var catchUpJumping = false
+        private set
     private val catchUpItem: VodPlayable? get() = (nowPlaying.value as? Source.Vod)?.item?.takeIf { it.catchUp != null }
 
+    private class Jump(val from: Long, val to: Long)
+    /** A jump made within the stream itself that isn't playing yet. */
+    private var inStreamJump: Jump? = null
+    /** Playlists whose streams say they can be jumped in, but got stuck on it (until the app is closed). */
+    private val noInStreamJumps = HashSet<Long>()
+    /** Where the program last got stuck, so a spot that keeps getting stuck isn't tried forever. */
+    private var catchUpStuckAt = 0L
+    /** How much was loaded ahead when the watch on it began. */
+    private var catchUpLoaded = 0L
+
     /**
-     * Catch-up: providers send a program as a stream that can't be jumped in (the player would start
-     * it over), so a jump asks the provider for the program from a later minute instead: forward
-     * jumps go to the next whole minute, back jumps to the one before.
+     * Catch-up: most providers send a program as a stream that can't be jumped in (the player would
+     * start it over), so a jump asks the provider for the program from a later minute instead: forward
+     * jumps go to the next whole minute, back jumps to the one before. False: there's nothing to jump to.
      */
-    private fun jumpCatchUp(targetMs: Long, forward: Boolean) {
-        val item = catchUpItem ?: return
-        val ref = item.catchUp ?: return
-        val dur = ref.program.stop - ref.program.start
-        val lastMinute = ((dur - 1) / 60_000).toInt().coerceAtLeast(0)
-        var minute = (if (forward) (targetMs + 59_999) / 60_000 else targetMs / 60_000).toInt().coerceIn(0, lastMinute)
-        if (forward && minute * 60_000L <= catchUpOffsetMs + player.currentPosition) minute = (minute + 1).coerceAtMost(lastMinute)
+    private fun jumpCatchUp(targetMs: Long, fromMs: Long, isRetry: Boolean = false, paused: Boolean = false): Boolean {
+        val item = catchUpItem ?: return false
+        val ref = item.catchUp ?: return false
+        val minute = CatchUp.jumpMinute(fromMs, targetMs, ref.program.start, ref.program.stop)
+        if (minute == null) {
+            L.i("catchup has nothing further on than ${fromMs / 1000}s")
+            return false
+        }
         val ua = currentUa
+        val hls = hlsActive
+        // A moment for more presses, and for the provider to see that the previous stream has stopped
+        // (many allow one at a time). Longer each time it has to be asked again.
+        val wait = if (isRetry) 1_000L * retries else 400L
+        main.removeCallbacks(catchUpWatch)
         player.stop()
+        inStreamJump = null
         catchUpOffsetMs = minute * 60_000L
+        catchUpJumping = true
         val turn = ++catchUpTurn
-        L.i("catchup jump to=${targetMs / 1000}s minute=$minute")
+        L.i("catchup jump to=${targetMs / 1000}s minute=$minute" + if (isRetry) " again=$retries" else "")
         g.appScope.launch {
             try {
-                val ch = g.db.channels().get(ref.channelId) ?: return@launch
-                val pl = g.db.playlists().get(ch.playlistId) ?: return@launch
+                delay(wait)
+                if (turn != catchUpTurn) return@launch
+                val ch = g.db.channels().get(ref.channelId) ?: throw IOException("This channel is no longer in your playlists")
+                val pl = g.db.playlists().get(ch.playlistId) ?: throw IOException("This channel is no longer in your playlists")
                 val ext = if (g.settings.liveFormat == "m3u8") "m3u8" else "ts"
                 val url = g.catchUp.urlFor(pl, ch, ref.program, ext, minute)
-                main.post { if (catchUpItem?.key == item.key && turn == catchUpTurn) start(url, ua, 0, live = false) }
+                main.post {
+                    if (turn != catchUpTurn || catchUpItem?.key != item.key) return@post
+                    start(url, ua, 0, live = false, forceHls = isRetry && hls, isRetry = isRetry)
+                    if (paused) player.playWhenReady = false
+                }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 L.i("catchup jump failed: ${e.message}")
-                events.tryEmit(Event.Error(e.message ?: "Catch-up didn't work"))
+                main.post {
+                    if (turn != catchUpTurn) return@post
+                    catchUpJumping = false
+                    events.tryEmit(Event.Error(e.message ?: "Catch-up didn't work"))
+                }
             }
         }
+        return true
     }
 
     /** Can the current catch-up stream itself be jumped in (some providers allow it)? */
     private fun catchUpSeekable(): Boolean =
-        player.isCurrentMediaItemSeekable && player.duration != C.TIME_UNSET && player.duration > 0
+        !catchUpJumping && player.playbackState != Player.STATE_IDLE &&
+            player.isCurrentMediaItemSeekable && player.duration != C.TIME_UNSET && player.duration > 0
+
+    /** Should a jump to [inStream] ms into the current catch-up stream be made within it? */
+    private fun jumpsInStream(inStream: Long): Boolean {
+        val item = catchUpItem ?: return false
+        val program = item.catchUp?.program ?: return false
+        if (!catchUpSeekable() || inStream !in 0..player.duration) return false
+        if (inStream in player.currentPosition..player.bufferedPosition) return true // already loaded
+        if (item.playlistId in noInStreamJumps) return false
+        // A stream that isn't about as long as what's left of the program has a broken clock (the channel
+        // was interrupted while it was saved): a jump in it would search for the spot in the wrong places.
+        val left = minOf(program.stop, System.currentTimeMillis()) - program.start - catchUpOffsetMs
+        return kotlin.math.abs(player.duration - left) < 3 * 60_000
+    }
+
+    /** Keeps an eye on a past program that's loading (see [catchUpWatch]). */
+    private fun watchCatchUp() {
+        main.removeCallbacks(catchUpWatch)
+        if (catchUpItem == null) return
+        catchUpLoaded = player.totalBufferedDuration
+        main.postDelayed(catchUpWatch, if (inStreamJump != null) 8_000 else 15_000)
+    }
+
+    /**
+     * Nothing has arrived for a while: ask the provider again. (Left alone, the player would wait for
+     * the connection to time out, several times over, saying "Loading" for up to two minutes.)
+     */
+    private val catchUpWatch: Runnable = Runnable {
+        if (catchUpItem == null || player.playbackState != Player.STATE_BUFFERING) return@Runnable
+        if (!player.playWhenReady || player.totalBufferedDuration > catchUpLoaded) {
+            watchCatchUp() // paused, or slow but still coming in
+            return@Runnable
+        }
+        L.i("catchup stuck at=${positionMs() / 1000}s loading")
+        if (!leaveStream() && !retryCatchUp()) giveUpCatchUp()
+    }
+
+    private fun giveUpCatchUp() {
+        player.stop()
+        events.tryEmit(Event.Error(CatchUp.NOT_SENDING))
+    }
+
+    /** A jump within the stream got stuck or failed: ask for that part of the program instead, now and from now on. */
+    private fun leaveStream(): Boolean {
+        val jump = inStreamJump ?: return false
+        catchUpItem?.let { noInStreamJumps += it.playlistId }
+        return jumpCatchUp(jump.to, jump.from) || jumpCatchUp(jump.to, jump.to)
+    }
+
+    /** Asks the provider again from the minute the program is at: at most twice for the same spot. */
+    private fun retryCatchUp(at: Long = positionMs()): Boolean {
+        if (at > catchUpStuckAt + 90_000) retries = 0 // it played on since it was last stuck
+        if (retries >= 2) return false
+        retries++
+        catchUpStuckAt = at
+        return jumpCatchUp(at, at, isRetry = true)
+    }
 
 
     // ---------------------------------------------------------------- Chromecast hand-over
@@ -756,7 +871,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     /** A Chromecast session started: move whatever is playing to it. */
     fun onCastStarted() {
         val src = nowPlaying.value ?: return
-        val pos = player.currentPosition
+        val pos = localPositionMs()
         stopLocal()
         when (src) {
             is Source.Live -> g.cast.loadLive(src.channel)
@@ -770,6 +885,10 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
             is Source.Live -> playChannel(src.channel, force = true) // with timeshift again, if it's on
             is Source.Vod -> {
                 // Ready to carry on here, but paused: you may have just switched the TV off.
+                if (catchUpItem != null) {
+                    jumpCatchUp(lastPositionMs, lastPositionMs, paused = true)
+                    return
+                }
                 start(src.item.url, src.item.userAgent, lastPositionMs, live = false)
                 player.playWhenReady = false
             }
@@ -809,7 +928,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         private fun next(dir: Int) {
             when (nowPlaying.value) {
                 is Source.Live -> playNextChannel(dir, channelList())
-                is Source.Vod -> if (dir > 0) playNextInQueue() else player.seekTo(0)
+                is Source.Vod -> if (dir > 0) playNextInQueue() else this@PlaybackManager.seekTo(0)
                 null -> Unit
             }
         }
@@ -877,6 +996,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         currentUrl = url
         currentUa = ua
         currentLive = live
+        catchUpJumping = false
         fixKey = keyFor(nowPlaying.value)
         activeFix = fixKey?.let { fixes[it] } ?: playlistKey(nowPlaying.value)?.let { fixes[it] } ?: 0
         if (!isRetry) {
@@ -989,6 +1109,11 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
             start(url, currentUa, player.currentPosition, live = false, forceHls = hlsActive, isRetry = true)
             return
         }
+        if (catchUpItem != null && !decoderError) {
+            // Often only for a moment: the provider still counted the previous stream. (404: it isn't there.)
+            val status = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+            if (leaveStream() || (status != 404 && status != 410 && retryCatchUp())) return
+        }
         events.tryEmit(Event.Error(friendly(error)))
     }
 
@@ -1048,7 +1173,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     private fun friendly(e: PlaybackException): String = when (e.errorCode) {
         PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
             if (catchUpItem == null) CatchUp.REFUSED
-            else CatchUp.problem((e.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode ?: 0)
+            else CatchUp.problem((e.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode ?: 0, jumped = catchUpOffsetMs > 0)
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
         -> "Couldn't connect to the server."
@@ -1056,11 +1181,16 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
         PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
         -> "This phone can't decode this video format."
-        else -> "Playback error: ${e.errorCodeName}"
+        // (2000s: the connection, 3000s: not video.)
+        else -> if (catchUpItem != null && e.errorCode in 2000..3999) CatchUp.NOT_SENDING else "Playback error: ${e.errorCodeName}"
     }
 
     /** Saves where the current title got to and tells Plex to stop converting it. */
     private fun endCurrent() {
+        main.removeCallbacks(catchUpWatch)
+        catchUpTurn++
+        catchUpJumping = false
+        inStreamJump = null
         stopTimeshift()
         saveProgress(stopping = true)
         stopProgressSaver()
