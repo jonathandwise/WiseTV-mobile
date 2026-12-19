@@ -16,7 +16,11 @@ emulator screenshots, `report.txt`, `app-log.txt` and `logcat.txt` on `test-resu
 4. Commit and push. The workflow publishes release `v<version>` with the APK and `latest.json` once the emulator test
    passes and the build is signed with the permanent key (repo secrets). Never re-use a published version.
 
+To try a change without releasing it, push a branch named `test/...`: it's built and tested the same way.
+
 ## Notes
+- Backup and restore: `data/BackupFile.kt` is the file format, the same file as in the Fire TV app and a port of Windows'
+  `backupfile.js` (keep all three in step); `data/BackupManager.kt` reads and writes this device.
 - No recording on mobile (the user chose that for the first version).
 - Timeshift: `timeshift/` holds `TsSegmenter`, `TimeshiftBuffer`, `StreamCapture` and `Hls`, the same files as the
   Fire TV app's `rec/` (keep them in step); `TimeshiftSession` keeps the buffer on the phone and `TimeshiftServer`

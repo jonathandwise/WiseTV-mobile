@@ -527,7 +527,8 @@ def run():
     tap("Live TV", where=lambda nd: nd["y"] > h * 0.85)
     time.sleep(2)
     m = mark()
-    for number in ("1", "2", "4"):     # News One HD, World Report (HLS), Capital News
+    # Sports Arena is one already, from an earlier step. Now News One HD, World Report (HLS) and Capital News.
+    for number in ("1", "2", "4"):
         tap(number, where=lambda nd: nd["x"] < w * 0.25, long=True)
         tap("Add to favorites")
         time.sleep(1)
@@ -543,7 +544,7 @@ def run():
     m = mark()
     if first and last:
         sh(f"adb shell input swipe {first['x']} {first['y']} {last['x']} {last['y'] + 10} 1500")
-    check("dragging a favorite moves it", wait_log(r"favorites reordered: World Report \(HLS\), Capital News, News One HD", 10, m),
+    check("dragging a favorite moves it", wait_log(r"favorites reordered: Sports Arena, World Report \(HLS\), Capital News, News One HD", 10, m),
           last_log(r"favorites reordered", m) or "")
     time.sleep(1)
     shot("favorites-order")
@@ -572,7 +573,7 @@ def run():
         f.write(saved)
     b = json.loads(saved) if saved.startswith("{") else {"playlists": []}
     check("with the favorites in their order", b["playlists"] and [f["name"] for f in b["playlists"][0]["favorites"]] ==
-          ["World Report (HLS)", "Capital News", "News One HD"])
+          ["Sports Arena", "World Report (HLS)", "Capital News", "News One HD"])
     check("and the logins locked, not readable", "logins" in b and '"username"' not in saved and '"password"' not in saved)
     key(BACK)
     time.sleep(1)
@@ -625,16 +626,19 @@ def run():
     shot("restore-confirm")
     m = mark()
     tap("Restore")
-    check("everything is restored", wait_log(r"restore done playlists=1 of 1 favorites=3 gone=0 from=Phone", 120, m), last_log(r"restore ", m) or "")
+    check("everything is restored", wait_log(r"restore done playlists=1 of 1 favorites=4 gone=0 from=Phone", 120, m), last_log(r"restore ", m) or "")
     time.sleep(2)
     shot("restored")
     m = mark()
     tap("Go to Live TV")
     check("and WiseTV is ready to watch", wait_log(r"screen Main\(section=LIVE\)", 15, m))
     wait_log(r"epg done", 90, m)
+    tap("Not now", timeout=10)         # the test's update is offered again
     tap("★ Favorites", timeout=10)
     time.sleep(2)
     shot("restored-favorites")
+    stars = sorted((nd["y"], nd["text"]) for nd in nodes() if nd["text"].startswith("★ ") and nd["text"][2:].isdigit())
+    check("favorites are back in their order", [t for _, t in stars] == ["★ 5", "★ 2", "★ 4", "★ 1"], f"({stars})")
 
     check("no crash", not crashed())
 

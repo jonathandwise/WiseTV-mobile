@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+- New: back up and restore (Settings, under Playlists). Saves your playlists, favorites, hidden groups and settings in a file on your phone or in your cloud storage, and puts them back from one. A backup also works in WiseTV on a Fire TV or PC, and the other way around. Add a backup password to save your logins too, locked with it
+- New: put your favorite channels in your own order: drag them in Settings > Order of favorites
+- Favorites you add, remove or move while a playlist is updating are no longer lost
+
 ## 1.2.5
 - Live HLS channels no longer repeat or skip a few seconds in timeshift when the connection drops
 - "Update now" for a playlist carries on if you leave the screen
