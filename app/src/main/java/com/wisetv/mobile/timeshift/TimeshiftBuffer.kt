@@ -16,6 +16,9 @@ import java.util.concurrent.TimeUnit
  * ones are read back from where they were saved. The player sees it all as a live HLS stream
  * ([playlist]), which it can pause and seek within.
  *
+ * When pieces can't be saved (the device is nearly full, say), they're kept in memory, but only up to
+ * [maxUnsavedBytes]: past that the oldest part of the buffer goes, so rewinding reaches less far back.
+ *
  * Plain JVM code, so it's tested without a device.
  */
 class TimeshiftBuffer(
@@ -25,11 +28,14 @@ class TimeshiftBuffer(
     private val localMinutes: Int,
     private val keepInMemory: Int = 6,
     private val maxBacklog: Int = 12,
+    private val maxUnsavedBytes: Long = minOf(64L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 4),
     private val log: (String) -> Unit = {},
 ) {
     /** Where pieces are saved. */
     interface Store {
         val label: String
+        /** False when saving [bytes] more would leave too little free space. */
+        fun hasRoom(bytes: Int): Boolean = true
         fun write(name: String, data: ByteArray)
         fun open(name: String): InputStream
         fun delete(name: String)
@@ -44,6 +50,8 @@ class TimeshiftBuffer(
         @Volatile var bytes: ByteArray?,
         @Volatile var store: Store? = null,
         @Volatile var written: Boolean = false,
+        /** No longer in the buffer (it may have been dropped while it was being saved). */
+        @Volatile var dropped: Boolean = false,
     )
 
     private val lock = Object()
@@ -54,6 +62,7 @@ class TimeshiftBuffer(
     /** Pieces dropped from the buffer, deleted by the writer thread (never while holding the lock). */
     private val toDelete = ArrayList<Piece>()
     @Volatile private var closed = false
+    private var saveProblemLogged = false
 
     /** Where new pieces go now: the network folder until it fails, then this device. */
     @Volatile var current: Store = network ?: local
@@ -83,19 +92,29 @@ class TimeshiftBuffer(
     /** Called with the lock held: drops the oldest pieces beyond the limit, and memory beyond [keepInMemory]. */
     private fun trim() {
         var total = pieces.sumOf { it.durationSec }
-        while (pieces.size > 2 && total > limitSec) {
-            val old = pieces.removeAt(0)
-            total -= old.durationSec
-            if (old.discontinuity) removedDiscontinuities++
-            if (old.written) toDelete += old
-            old.bytes = null
-        }
-        // Free memory of older pieces once they're safely saved.
-        val keepFrom = pieces.size - keepInMemory
-        for (i in 0 until keepFrom.coerceAtLeast(0)) {
+        while (pieces.size > 2 && total > limitSec) total -= dropOldest().durationSec
+        // Free memory of older pieces once they're safely saved. The ones that aren't (the writer is
+        // behind, or saving fails) may only take up so much.
+        var unsaved = 0L
+        for (i in 0 until pieces.size - keepInMemory) {
             val p = pieces[i]
             if (p.written) p.bytes = null
+            unsaved += p.bytes?.size ?: 0
         }
+        while (unsaved > maxUnsavedBytes && pieces.size > keepInMemory) unsaved -= dropOldest().freed
+    }
+
+    private class Dropped(val durationSec: Double, val freed: Int)
+
+    /** Called with the lock held. */
+    private fun dropOldest(): Dropped {
+        val old = pieces.removeAt(0)
+        val freed = old.bytes?.size ?: 0
+        if (old.discontinuity) removedDiscontinuities++
+        if (old.written) toDelete += old
+        old.dropped = true
+        old.bytes = null
+        return Dropped(old.durationSec, freed)
     }
 
     private fun runWriter() {
@@ -104,12 +123,14 @@ class TimeshiftBuffer(
             val data = p.bytes ?: continue // already dropped
             val target = current
             try {
-                if (target === network && queue.size > maxBacklog) {
-                    throw IOException("the network folder isn't keeping up (${queue.size} pieces waiting)")
+                if (target === network) {
+                    if (queue.size > maxBacklog) {
+                        throw IOException("the network folder isn't keeping up (${queue.size} pieces waiting)")
+                    }
+                    save(p, data, target)
+                } else {
+                    saveLocally(p, data)
                 }
-                target.write(name(p.seq), data)
-                p.store = target
-                p.written = true
             } catch (e: Exception) {
                 if (target === network) {
                     log("timeshift: network folder failed (${e.message}); using ${local.label} (${localMinutes} min)")
@@ -117,22 +138,53 @@ class TimeshiftBuffer(
                     fellBack = true
                     // This piece (and the waiting ones) go to this device instead.
                     try {
-                        local.write(name(p.seq), data)
-                        p.store = local
-                        p.written = true
+                        saveLocally(p, data)
                     } catch (e2: Exception) {
-                        log("timeshift: ${local.label} failed too: ${e2.message}")
+                        logSaveProblem(e2)
                     }
                 } else {
-                    log("timeshift: saving to ${target.label} failed: ${e.message}")
+                    logSaveProblem(e)
                 }
             }
-            val dropped = synchronized(lock) {
+            synchronized(lock) {
+                // Dropped while it was being saved: its file has to go too.
+                if (p.dropped && p.written && p !in toDelete) toDelete += p
                 trim()
-                toDelete.toList().also { toDelete.clear() }
             }
-            for (d in dropped) runCatching { d.store?.delete(name(d.seq)) }
+            deleteDropped()
         }
+    }
+
+    private fun save(p: Piece, data: ByteArray, store: Store) {
+        store.write(name(p.seq), data)
+        p.store = store
+        p.written = true
+        saveProblemLogged = false
+    }
+
+    /** Saves on this device. When it's nearly full, the oldest part of the buffer makes room for the new piece. */
+    private fun saveLocally(p: Piece, data: ByteArray) {
+        while (!local.hasRoom(data.size)) {
+            val madeRoom = synchronized(lock) {
+                val older = pieces.subList(0, (pieces.size - keepInMemory).coerceAtLeast(0))
+                older.any { it.written && it.store === local }.also { if (it) dropOldest() }
+            }
+            if (!madeRoom) throw IOException("not enough free space")
+            deleteDropped()
+        }
+        save(p, data, local)
+    }
+
+    /** Once per spell of trouble, not for every piece. */
+    private fun logSaveProblem(e: Exception) {
+        if (!saveProblemLogged) log("timeshift: saving to ${local.label} failed (${e.message}); keeping only the last part, in memory")
+        saveProblemLogged = true
+    }
+
+    /** Deletes the files of dropped pieces (on the writer thread, without the lock). */
+    private fun deleteDropped() {
+        val gone = synchronized(lock) { toDelete.toList().also { toDelete.clear() } }
+        for (d in gone) runCatching { d.store?.delete(name(d.seq)) }
     }
 
     /** True once there's something to play. */
@@ -183,21 +235,37 @@ class TimeshiftBuffer(
         }
     }
 
+    /**
+     * Stops, and deletes everything kept. Returns at once (it's called on the screen's thread at every
+     * channel change): waiting for the piece being saved, and deleting, happen in the background.
+     */
     fun close() {
         closed = true
-        synchronized(lock) { lock.notifyAll() }
-        writer.join(2_000)
-        val stores = listOfNotNull(network, local)
-        Thread({ stores.forEach { runCatching { it.clear() } } }, "timeshift-cleanup").apply { isDaemon = true; start() }
+        synchronized(lock) {
+            lock.notifyAll()
+            // Nothing is played from here any more: give the memory back before the next channel needs it.
+            pieces.forEach { it.bytes = null }
+        }
+        Thread({
+            writer.join(CLOSE_WAIT_MS)
+            listOfNotNull(network, local).forEach { runCatching { it.clear() } }
+        }, "timeshift-cleanup").apply { isDaemon = true; start() }
     }
 
     companion object {
         fun name(seq: Long) = "$seq.wtseg"
+
+        /** Longer than the network folder takes to give up on a write. */
+        private const val CLOSE_WAIT_MS = 90_000L
+
+        /** Free space timeshift leaves on this device: more than recordings do, so it gives way to them. */
+        const val MIN_FREE_BYTES = 500L * 1024 * 1024
     }
 
     /** Pieces in a folder on this device. */
-    class LocalStore(private val dir: File, override val label: String) : Store {
+    class LocalStore(private val dir: File, override val label: String, private val minFree: Long = MIN_FREE_BYTES) : Store {
         init { dir.mkdirs() }
+        override fun hasRoom(bytes: Int) = dir.usableSpace - bytes >= minFree
         override fun write(name: String, data: ByteArray) = File(dir, name).writeBytes(data)
         override fun open(name: String): InputStream = File(dir, name).inputStream()
         override fun delete(name: String) { File(dir, name).delete() }

@@ -18,13 +18,17 @@ class TimeshiftTest {
 
     // ------------------------------------------------------------ a synthetic live stream
 
-    /** [seconds] of 25 fps "video", a keyframe every 2 s, PAT/PMT every second. */
-    private fun stream(seconds: Int, startPts: Long = 900_000): ByteArray {
+    /**
+     * [seconds] of 25 fps "video", a keyframe every 2 s, PAT/PMT every second. Keyframes carry the
+     * "random access" flag ([flag]), the H.264 headers that come before one ([headers]), both or neither.
+     */
+    private fun stream(seconds: Int, startPts: Long = 900_000, flag: Boolean = true, headers: Boolean = false): ByteArray {
         val out = ByteArrayOutputStream()
         val frames = seconds * 25
         for (f in 0 until frames) {
             if (f % 25 == 0) { out.write(pat()); out.write(pmt()) }
-            out.write(videoPacket(startPts + f * 3600L, keyframe = f % 50 == 0, cc = f and 15))
+            val key = f % 50 == 0
+            out.write(videoPacket(startPts + f * 3600L, keyframe = key && flag, cc = f and 15, start = if (key && headers) SPS else if (headers) SLICE else ByteArray(0)))
         }
         return out.toByteArray()
     }
@@ -62,7 +66,10 @@ class TimeshiftTest {
         section(2, 1, byteArrayOf(0xE1.toByte(), 0x00, 0xF0.toByte(), 0x00, 0x1B, 0xE1.toByte(), 0x00, 0xF0.toByte(), 0x00)),
     )
 
-    private fun videoPacket(pts: Long, keyframe: Boolean, cc: Int): ByteArray {
+    private val SLICE = byteArrayOf(0, 0, 0, 1, 0x09, 0xF0.toByte(), 0, 0, 1, 0x41)            // delimiter, ordinary picture
+    private val SPS = byteArrayOf(0, 0, 0, 1, 0x09, 0xF0.toByte(), 0, 0, 0, 1, 0x67, 0x64, 0x00) // delimiter, stream headers
+
+    private fun videoPacket(pts: Long, keyframe: Boolean, cc: Int, start: ByteArray = ByteArray(0)): ByteArray {
         val pes = byteArrayOf(
             0, 0, 1, 0xE0.toByte(), 0, 0, 0x80.toByte(), 0x80.toByte(), 5,
             (0x21 or ((pts shr 29) and 0x0E).toInt()).toByte(),
@@ -70,7 +77,7 @@ class TimeshiftTest {
             (((pts shr 14) and 0xFE) or 1).toByte(),
             (pts shr 7).toByte(),
             (((pts shl 1) and 0xFE) or 1).toByte(),
-        ) + ByteArray(100) { 0x55 }
+        ) + start + ByteArray(100) { 0x55 }
         return packet(0x100, true, cc, pes, adaptation = byteArrayOf(if (keyframe) 0x40 else 0x00))
     }
 
@@ -85,7 +92,7 @@ class TimeshiftTest {
 
     private fun pid(p: ByteArray, at: Int) = ((p[at + 1].toInt() and 0x1F) shl 8) or (p[at + 2].toInt() and 0xFF)
 
-    private fun cut(data: ByteArray, chunk: Int = 7_001, discontinuityAt: Int = -1): List<TsSegmenter.Segment> {
+    private fun cut(data: ByteArray, chunk: Int = 7_001, discontinuityAt: Int = -1, flush: Boolean = true): List<TsSegmenter.Segment> {
         val segs = ArrayList<TsSegmenter.Segment>()
         val seg = TsSegmenter { segs += it }
         var i = 0
@@ -95,7 +102,7 @@ class TimeshiftTest {
             seg.feed(data, i, n)
             i += n
         }
-        seg.flush()
+        if (flush) seg.flush()
         return segs
     }
 
@@ -125,12 +132,38 @@ class TimeshiftTest {
         assertEquals(24.0, segs.sumOf { it.durationSec }, 3.0)
     }
 
+    @Test fun keyframesAreFoundWithoutTheRandomAccessFlag() {
+        val segs = cut(stream(40, flag = false, headers = true))
+        assertEquals("the same pieces as with the flag", cut(stream(40, headers = true)).map { it.durationSec }, segs.map { it.durationSec })
+        assertTrue("all on keyframes", segs.all { it.keyframe })
+    }
+
+    @Test fun aStreamWithNoRecognizableKeyframesStillPlays() {
+        // What's there after 7 seconds (the player gives up on an empty buffer at 12).
+        val early = cut(stream(7, flag = false), flush = false)
+        assertTrue("two pieces within 7 seconds (${early.size})", early.size >= 2)
+        val segs = cut(stream(40, flag = false))
+        assertEquals("all but the first seconds", 36.0, segs.sumOf { it.durationSec }, 1.0)
+        assertTrue("pieces of a few seconds", segs.drop(2).dropLast(1).all { it.durationSec in 1.9..6.1 })
+    }
+
+    @Test fun aReconnectDoesNotWaitForKeyframesAgain() {
+        val first = stream(12, flag = false)
+        val segs = cut(first + stream(12, startPts = 5_000_000, flag = false), chunk = 188 * 4, discontinuityAt = first.size)
+        assertEquals(1, segs.count { it.discontinuity })
+        assertEquals(20.0, segs.sumOf { it.durationSec }, 1.0)
+    }
+
     // ------------------------------------------------------------ the buffer
 
     private class FlakyStore(val dir: File, override val label: String) : TimeshiftBuffer.Store {
         @Volatile var failing = false
+        @Volatile var hangMs = 0L
+        @Volatile var roomFor = Int.MAX_VALUE
         init { dir.mkdirs() }
+        override fun hasRoom(bytes: Int) = count() < roomFor
         override fun write(name: String, data: ByteArray) {
+            if (hangMs > 0) Thread.sleep(hangMs)
             if (failing) throw IOException("network gone")
             dir.mkdirs()
             File(dir, name).writeBytes(data)
@@ -182,6 +215,61 @@ class TimeshiftTest {
 
         buf.close()
         assertTrue("closing clears the stored pieces", waitFor { !net.dir.exists() && !loc.dir.exists() })
+        tmp.deleteRecursively()
+    }
+
+    private fun piece(kb: Int) = TsSegmenter.Segment(ByteArray(kb * 1024), 2.0, false, true)
+
+    @Test fun closingNeverHoldsUpTheScreen() {
+        for (hang in listOf(0L, 1_500L)) { // idle between pieces; stuck saving one
+            val tmp = Files.createTempDirectory("timeshift").toFile()
+            val net = FlakyStore(File(tmp, "net"), "the network folder").apply { hangMs = hang }
+            val buf = TimeshiftBuffer(net, FlakyStore(File(tmp, "local"), "this device"), networkMinutes = 1, localMinutes = 1)
+            buf.add(piece(10))
+            Thread.sleep(200)
+            val began = System.nanoTime()
+            buf.close()
+            val ms = (System.nanoTime() - began) / 1_000_000
+            assertTrue("close() returned after $ms ms", ms < 100)
+            assertTrue("and everything is still deleted afterwards", waitFor { !net.dir.exists() })
+            Thread.sleep(200)
+            assertFalse("for good", net.dir.exists())
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test fun piecesThatCannotBeSavedDoNotFillTheMemory() {
+        val tmp = Files.createTempDirectory("timeshift").toFile()
+        val loc = FlakyStore(File(tmp, "local"), "this device").apply { failing = true }
+        val log = java.util.Collections.synchronizedList(ArrayList<String>())
+        val buf = TimeshiftBuffer(null, loc, networkMinutes = 10, localMinutes = 10, maxUnsavedBytes = 2_000 * 1024, log = { log += it })
+        repeat(100) { buf.add(piece(100)) }
+        assertTrue("keeps 20 unsaved pieces and the newest 6 (${buf.keptSec} s)", waitFor { buf.keptSec == 52.0 })
+        val seqs = Regex("""(\d+)\.ts""").findAll(buf.playlist()).map { it.groupValues[1].toLong() }.toList()
+        assertEquals("the newest ones", (74L..99L).toList(), seqs)
+        for (q in seqs) assertNotNull("piece $q plays", buf.open(q))
+        assertTrue("said once, not for every piece ($log)", waitFor { log.size == 1 } && log.size == 1)
+        // Saving works again: so does the full length.
+        loc.failing = false
+        repeat(100) { buf.add(piece(100)); Thread.sleep(2) }
+        assertTrue("grows again (${buf.keptSec} s)", waitFor { buf.keptSec > 200 && loc.count() > 90 })
+        buf.close()
+        assertTrue(waitFor { !loc.dir.exists() })
+        tmp.deleteRecursively()
+    }
+
+    @Test fun aNearlyFullDeviceKeepsAsMuchAsFits() {
+        val tmp = Files.createTempDirectory("timeshift").toFile()
+        val loc = FlakyStore(File(tmp, "local"), "this device").apply { roomFor = 15 }
+        val buf = TimeshiftBuffer(null, loc, networkMinutes = 10, localMinutes = 10)
+        repeat(100) { buf.add(piece(10)); Thread.sleep(3) }
+        assertTrue("uses the room there is (${loc.count()})", waitFor { loc.count() == 15 })
+        val seqs = Regex("""(\d+)\.ts""").findAll(buf.playlist()).map { it.groupValues[1].toLong() }.toList()
+        assertEquals(15, seqs.size)
+        assertEquals(99L, seqs.last())
+        for (q in seqs) assertTrue("piece $q can be read back", buf.open(q)!!.use { it.readBytes() }.size == 10 * 1024)
+        buf.close()
+        assertTrue(waitFor { !loc.dir.exists() })
         tmp.deleteRecursively()
     }
 }

@@ -21,6 +21,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -383,6 +384,8 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     /** The live channel's rolling buffer on the phone (pause, rewind, catch up), when timeshift is on. */
     private var timeshift: TimeshiftSession? = null
     private var timeshiftSource: String? = null
+    /** Channels whose stream can't be timeshifted (see [TimeshiftSession.stuck]), until WiseTV restarts. */
+    private val noTimeshift = HashSet<String>()
 
     /** True while live TV plays through the timeshift buffer. */
     val timeshiftOn: Boolean get() = timeshift != null && currentLive && !casting
@@ -399,10 +402,13 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
         override fun run() {
             val ts = timeshift ?: return
             val src = nowPlaying.value as? Source.Live ?: return
-            if (ts.unsupported || ts.failedAtStart) {
+            val stuck = ts.stuck
+            if (ts.unsupported || ts.failedAtStart || stuck) {
                 val direct = timeshiftSource
                 stopTimeshift()
-                L.i("timeshift off for channel=${src.channel.name}: ${if (ts.unsupported) "not MPEG-TS" else ts.lastError}")
+                L.i("timeshift off for channel=${src.channel.name}: ${if (ts.unsupported) "not MPEG-TS" else if (stuck) "nothing playable in the stream" else ts.lastError}")
+                // Next time, don't wait for the same thing again.
+                if (stuck) noTimeshift += src.channel.url
                 if (direct != null) start(direct, src.channel.userAgent, 0, live = true)
                 return
             }
@@ -493,7 +499,7 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
             return
         }
         L.i("tune channel=${ch.name}")
-        if (g.settings.timeshiftMinutes > 0) {
+        if (g.settings.timeshiftMinutes > 0 && ch.url !in noTimeshift) {
             // Timeshift: the stream goes into the rolling buffer, the player plays the buffer.
             val ts = TimeshiftSession(g, ch.url, ch.userAgent, ch.name)
             timeshift = ts
@@ -1027,7 +1033,9 @@ class PlaybackManager(private val ctx: Context, private val g: AppGraph) {
     }
 
     private fun friendly(e: PlaybackException): String = when (e.errorCode) {
-        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "The server refused this stream. Your connection limit may be reached."
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+            if (catchUpItem == null) CatchUp.REFUSED
+            else CatchUp.problem((e.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode ?: 0)
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
         -> "Couldn't connect to the server."

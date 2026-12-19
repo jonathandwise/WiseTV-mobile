@@ -46,8 +46,10 @@ class CatchUp(private val http: Http) {
     }
 
     /**
-     * The catch-up address for [program] on [ch], after checking which address style the server takes.
-     * Throws with a plain-language reason when the provider doesn't have it.
+     * The catch-up address for [program] on [ch]. The first time for a playlist, small test requests
+     * find out which address style its server takes (throwing with a plain-language reason when neither
+     * works). After that there's no test: if the provider doesn't have a program, the player says so
+     * (see [problem]).
      */
     suspend fun urlFor(pl: PlaylistEntity, ch: ChannelEntity, program: Program, ext: String, offsetMinutes: Int = 0): String = withContext(Dispatchers.IO) {
         val api = api(pl)
@@ -64,13 +66,12 @@ class CatchUp(private val http: Http) {
         if (offset > 0) start = shift(start, offset)
         val minutes = total - offset
         styles[pl.id]?.let { php ->
-            // The style is known: no test request, which a provider allowing one connection may refuse
-            // for a moment after the previous stream closed (the player's retries cover that).
-            if (offset > 0) {
-                L.i("catchup channel=${ch.name} start=$start minutes=$minutes style=${if (php) "php" else "path"} jump=${offset}min")
-                return@withContext api.catchUpUrl(ch.streamKey, start, minutes, ext, php)
-            }
+            // The style is known: a test request could take a one-connection provider's only connection
+            // just as the player asks for it.
+            L.i("catchup channel=${ch.name} start=$start minutes=$minutes style=${if (php) "php" else "path"}" + if (offset > 0) " jump=${offset}min" else "")
+            return@withContext api.catchUpUrl(ch.streamKey, start, minutes, ext, php)
         }
+        var answer = 0
         for (php in listOf(false, true)) {
             val url = api.catchUpUrl(ch.streamKey, start, minutes, ext, php)
             try {
@@ -83,11 +84,12 @@ class CatchUp(private val http: Http) {
                     return@withContext url
                 }
                 L.i("catchup style=${if (php) "php" else "path"} answered HTTP $code")
+                if (answer !in REFUSALS) answer = code
             } catch (e: IOException) {
                 L.i("catchup style=${if (php) "php" else "path"} failed: ${e.message}")
             }
         }
-        throw IOException("Your provider didn't have this program. It may be older than the channel's catch-up, or not saved.")
+        throw IOException(problem(answer))
     }
 
     /** Which address style each playlist's server takes (true: timeshift.php), once a test request found it. */
@@ -95,6 +97,16 @@ class CatchUp(private val http: Http) {
 
     companion object {
         const val DAY = 24 * 60 * 60_000L
+
+        const val REFUSED = "The server refused this stream. Your connection limit may be reached."
+
+        /** How providers answer when a connection isn't allowed (as opposed to not having the program). */
+        private val REFUSALS = setOf(401, 403, 429)
+
+        /** Why a catch-up program didn't play, from the HTTP status the provider answered with (0: none). */
+        fun problem(httpStatus: Int): String =
+            if (httpStatus in REFUSALS) REFUSED
+            else "Your provider didn't have this program. It may be older than the channel's catch-up, or not saved."
 
         /** "YYYY-MM-DD:HH-MM" moved on by [minutes] (plain clock arithmetic in the server's own time). */
         fun shift(text: String, minutes: Int): String {

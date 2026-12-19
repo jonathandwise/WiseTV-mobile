@@ -31,4 +31,9 @@ class CatchUpTest {
         assertFalse(CatchUp.canWatch(ch, now + 60_000, now))
         assertFalse(CatchUp.canWatch(ch.copy(archiveDays = 0), now - 60_000, now))
     }
+
+    @Test fun aRefusalIsNotCalledAMissingProgram() {
+        for (status in listOf(401, 403, 429)) assertTrue(CatchUp.problem(status).contains("connection limit"))
+        for (status in listOf(0, 404, 500)) assertTrue(CatchUp.problem(status).contains("didn't have this program"))
+    }
 }

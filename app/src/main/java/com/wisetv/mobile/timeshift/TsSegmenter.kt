@@ -6,6 +6,10 @@ import java.io.ByteArrayOutputStream
  * Cuts a live MPEG-TS stream into short pieces for timeshift, each starting at a keyframe and with
  * the stream's PAT and PMT repeated at its start, so the player can start (or seek to) any piece.
  *
+ * Keyframes are known from the stream's "random access" flag or, for providers that leave it out, from
+ * the video itself (the headers that come before a keyframe). If neither turns up within
+ * [keyframeWaitSec], pieces are cut by time alone, so there's always something to play.
+ *
  * Durations come from the video timestamps (PTS). A stream with no usable timestamps is cut by
  * the time its data arrives instead (a live stream arrives in real time).
  *
@@ -17,6 +21,8 @@ class TsSegmenter(
     /** The first pieces may be shorter, so playback can start sooner after tuning. */
     private val firstMinSec: Double = 1.0,
     private val firstCount: Int = 2,
+    /** How long to look for a keyframe before starting without one. */
+    private val keyframeWaitSec: Double = 4.0,
     private val clock: () -> Long = System::currentTimeMillis,
     private val onSegment: (Segment) -> Unit,
 ) {
@@ -29,6 +35,7 @@ class TsSegmenter(
     private var pmtPacket: ByteArray? = null
     private var pmtPid = -1
     private var videoPid = -1
+    private var videoType = -1
     private var audioPid = -1
     private val timingPid get() = if (videoPid >= 0) videoPid else audioPid
 
@@ -41,6 +48,13 @@ class TsSegmenter(
     private var emitted = 0
     private var pendingDiscontinuity = false
 
+    // Waiting for a keyframe to start on: since when (by the stream's clock, and by ours).
+    private var waiting = false
+    private var waitPts = -1L
+    private var waitWall = 0L
+    /** No keyframe found in [keyframeWaitSec]: cut by time until one shows up. */
+    private var noKeyframes = false
+
     /** Bytes seen without finding a PMT: past [NO_PMT_LIMIT], the stream is cut by arrival time. */
     private var bytesWithoutPmt = 0L
     private var wallClockMode = false
@@ -51,6 +65,7 @@ class TsSegmenter(
         pendingDiscontinuity = true
         lastPts = -1
         carryLen = 0
+        waiting = false
     }
 
     fun feed(buf: ByteArray, off: Int = 0, len: Int = buf.size) {
@@ -123,7 +138,8 @@ class TsSegmenter(
 
         if (pid == timingPid && pusi && hasPayload) {
             val pts = readPts(b, payload, p + PACKET)
-            val key = if (pid == videoPid) rai else true
+            val key = if (pid == videoPid) rai || startsKeyframe(b, payload, p + PACKET) else true
+            if (key) noKeyframes = false
             if (pts >= 0) {
                 if (lastPts >= 0) {
                     val jump = ptsDiff(pts, lastPts)
@@ -131,23 +147,66 @@ class TsSegmenter(
                         // The clock jumped (stream restarted on the provider's side).
                         finishSegment(estimated = true)
                         pendingDiscontinuity = true
+                        waiting = false
                     }
                 }
                 lastPts = pts
             }
             val cur = seg
             if (cur == null) {
-                if (key) startSegment(pts, key)
+                if (key || noKeyframes || waitedTooLong(pts)) startSegment(pts, key)
             } else {
                 val dur = if (pts >= 0 && segStartPts >= 0) ptsDiff(pts, segStartPts) / 90_000.0 else (clock() - segStartWall) / 1000.0
                 val min = if (emitted < firstCount) firstMinSec else minSec
-                if ((key && dur >= min) || dur >= maxSec) {
+                if (((key || noKeyframes) && dur >= min) || dur >= maxSec) {
                     emit(dur)
                     startSegment(pts, key)
                 }
             }
         }
         seg?.write(b, p, PACKET)
+    }
+
+    /** No piece started yet: has it looked for a keyframe long enough? */
+    private fun waitedTooLong(pts: Long): Boolean {
+        if (!waiting) {
+            waiting = true
+            waitPts = pts
+            waitWall = clock()
+            return false
+        }
+        if (waitPts < 0) waitPts = pts
+        val byStream = if (pts >= 0 && waitPts >= 0) ptsDiff(pts, waitPts) / 90_000.0 else 0.0
+        val byClock = (clock() - waitWall) / 1000.0
+        if (maxOf(byStream, byClock) < keyframeWaitSec) return false
+        noKeyframes = true
+        return true
+    }
+
+    /**
+     * Does the video frame starting in this packet look like a keyframe? Encoders send the stream's
+     * headers (H.264/HEVC parameter sets, MPEG-2 sequence header) right before one, so they're in its
+     * first packet even when the keyframe itself starts later.
+     */
+    private fun startsKeyframe(b: ByteArray, payload: Int, end: Int): Boolean {
+        if (payload + 9 > end || b[payload].toInt() != 0 || b[payload + 1].toInt() != 0 || b[payload + 2].toInt() != 1) return false
+        var i = payload + 9 + (b[payload + 8].toInt() and 0xFF)
+        while (i + 3 < end) {
+            if (b[i].toInt() != 0 || b[i + 1].toInt() != 0 || b[i + 2].toInt() != 1) {
+                i++
+                continue
+            }
+            val code = b[i + 3].toInt() and 0xFF
+            val key = when (videoType) {
+                0x1B -> (code and 0x1F) == 5 || (code and 0x1F) == 7 // IDR picture, SPS
+                0x24 -> ((code shr 1) and 0x3F).let { it in 16..21 || it == 32 || it == 33 } // IRAP picture, VPS, SPS
+                0x01, 0x02 -> code == 0xB3 // sequence header
+                else -> false
+            }
+            if (key) return true
+            i += 4
+        }
+        return false
     }
 
     private fun wallClockPacket(b: ByteArray, p: Int) {
@@ -170,6 +229,7 @@ class TsSegmenter(
         segKeyframe = key
         segDiscontinuity = pendingDiscontinuity
         pendingDiscontinuity = false
+        waiting = false
     }
 
     private fun emit(durationSec: Double) {
@@ -224,17 +284,22 @@ class TsSegmenter(
         val programInfoLength = ((b[t + 10].toInt() and 0x0F) shl 8) or (b[t + 11].toInt() and 0xFF)
         var i = t + 12 + programInfoLength
         var video = -1
+        var videoKind = -1
         var audio = -1
         while (i + 5 <= last) {
             val type = b[i].toInt() and 0xFF
             val pid = ((b[i + 1].toInt() and 0x1F) shl 8) or (b[i + 2].toInt() and 0xFF)
             val esInfo = ((b[i + 3].toInt() and 0x0F) shl 8) or (b[i + 4].toInt() and 0xFF)
-            if (video < 0 && type in VIDEO_TYPES) video = pid
+            if (video < 0 && type in VIDEO_TYPES) {
+                video = pid
+                videoKind = type
+            }
             if (audio < 0 && type in AUDIO_TYPES) audio = pid
             i += 5 + esInfo
         }
         if (video >= 0 || audio >= 0) {
             videoPid = video
+            videoType = videoKind
             audioPid = audio
         }
     }

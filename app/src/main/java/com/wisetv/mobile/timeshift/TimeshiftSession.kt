@@ -2,6 +2,7 @@ package com.wisetv.mobile.timeshift
 
 import com.wisetv.mobile.AppGraph
 import com.wisetv.mobile.L
+import android.os.SystemClock
 import okhttp3.Call
 import java.io.File
 
@@ -36,6 +37,16 @@ class TimeshiftSession(private val g: AppGraph, private val source: String, priv
     @Volatile var failedAtStart = false
         private set
 
+    /** When the stream's first data arrived (0: not yet). */
+    @Volatile private var firstDataAt = 0L
+
+    /**
+     * The stream has been coming in for a while but nothing playable could be cut from it (an unusual
+     * layout, say): play the channel directly instead of waiting on a buffer that stays empty.
+     */
+    val stuck: Boolean
+        get() = firstDataAt > 0 && !buffer.hasPieces() && SystemClock.elapsedRealtime() - firstDataAt > STUCK_MS
+
     private val capture = StreamCapture(
         g.http,
         done = { stopped || unsupported },
@@ -45,6 +56,7 @@ class TimeshiftSession(private val g: AppGraph, private val source: String, priv
                 if (!unsupported) L.i("timeshift: this stream isn't MPEG-TS ($ext); playing it directly")
                 unsupported = true
             } else {
+                if (firstDataAt == 0L) firstDataAt = SystemClock.elapsedRealtime()
                 segmenter.feed(buf, 0, len)
             }
         },
@@ -101,6 +113,8 @@ class TimeshiftSession(private val g: AppGraph, private val source: String, priv
     }
 
     companion object {
+        /** Longer than the segmenter looks for a keyframe, shorter than the player waits for the first piece. */
+        private const val STUCK_MS = 9_000L
         private var nextId = 1L
         private val active: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
