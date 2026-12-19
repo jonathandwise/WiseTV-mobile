@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4
+- Changing channels no longer freezes the screen for a moment
+- Timeshift works on channels whose provider leaves out some stream markers (these got stuck loading), and a channel that can't be timeshifted now plays directly
+- Timeshift always leaves 500 MB free on the phone: when storage is short, you can rewind less far. It also no longer closes the app when it can't save
+- Catch-up: after the first program you play, WiseTV asks your provider for each one once instead of twice. If the provider refuses, it says so instead of saying the program isn't there
+
 ## 1.2.3
 - The "behind live" label no longer pops up in the corner. How far behind live you are shows on the timeshift bar with the controls. It is now set when you pause or rewind and stays put, instead of flickering
 
