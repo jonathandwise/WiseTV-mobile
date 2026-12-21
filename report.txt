@@ -1,0 +1,70 @@
+68/68 checks passed
+
+PASS  app starts on the add-playlist screen 
+PASS  the free playlists from WiseTV for Windows are listed 
+PASS  channels, movies and series load 
+PASS  group picker opens 
+PASS  Live TV opens 
+PASS  TV guide loads (653 programmes)
+PASS  channel plays in the mini player 
+PASS  full-screen player opens 
+PASS  live TV plays through the timeshift buffer on the phone 
+PASS  pause 
+PASS  play carries on from where it was paused, behind live (0 s → 15 s behind)
+PASS  rewind 10 seconds, and the time behind live held steady meanwhile (15 s → 25 s behind)
+PASS  back to live 
+PASS  no playback error while rewinding and going back to live 
+PASS  swiping changes channel 
+PASS  HLS channel plays 
+PASS  player options open 
+PASS  Stream info opens, with the audio decoder's name 12-21 23:27:20.792 I/WiseTV  ( 3844): stream info shown audio=c2.android.aac.decoder
+PASS  Stream info shows the video decoder 
+PASS  video decoder is logged 
+PASS  the picture stops in the background 
+PASS  the sound keeps playing 
+PASS  a media session is published for the notification 
+PASS  the picture comes back 
+PASS  Back returns to Live TV 
+PASS  a channel can be added to favorites 
+PASS  'Watch from the start' plays the program on now from its start 
+PASS  the address uses the server's time zone 
+PASS  LIVE goes from catch-up to the channel itself 
+PASS  and it keeps playing 
+PASS  programs the provider hasn't marked yet are in the list (100 marked, 108 in the list, 3 of them from the TV guide)
+PASS  catch-up list shows the past days' programs (108)
+PASS  scrolling the catch-up list down days of programs keeps WiseTV running (pid 3844)
+PASS  an older program plays 
+PASS  skipping ahead in catch-up asks for the program from the next minute 
+PASS  and the provider has it 
+PASS  no playback error while jumping in catch-up 
+PASS  skipping ahead again while a jump loads moves on one more minute (minutes [3, 4])
+PASS  a jump the provider goes quiet on is asked for again, and plays (29 s)
+PASS  a jump the provider refuses for a moment plays (6 s)
+PASS  Movies opens 
+PASS  movie page opens 
+PASS  movie plays 
+PASS  back to Movies with the now-playing bar 
+PASS  series page opens 
+PASS  Search opens 
+PASS  search finds movies and series 
+PASS  Plex links with a code 
+PASS  Plex libraries appear among the movie categories 
+PASS  three favorites added 
+PASS  order of favorites opens 
+PASS  dragging a favorite moves it 12-21 23:34:52.782 I/WiseTV  ( 3844): favorites reordered: Sports Arena, World Report (HLS), Capital News, News One HD
+PASS  a provider that suddenly sends no channels doesn't erase the ones there are 
+PASS  and the guide still updates 
+PASS  back up and restore opens 
+PASS  the backup is saved with Android's file picker 
+PASS  with the favorites in their order 
+PASS  and the logins locked, not readable 
+PASS  a new version is found and downloaded 
+PASS  WiseTV starts empty 
+PASS  a backup can be restored without a playlist 
+PASS  the backup file opens 
+PASS  a wrong password is refused 
+PASS  the right password opens it 
+PASS  everything is restored 12-21 23:37:04.640 I/WiseTV  (11803): restore done playlists=1 of 1 favorites=4 gone=0 from=Phone
+PASS  and WiseTV is ready to watch 
+PASS  favorites are back in their order ([(624, '★ 5'), (787, '★ 2'), (950, '★ 4'), (1113, '★ 1')])
+PASS  no crash 
