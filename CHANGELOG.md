@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.1
+- If your provider suddenly sends an empty channel list, WiseTV keeps your channels, favorites and hidden groups
+
 ## 1.4.0
 - Catch-up lists go right up to the show that's on now. Many providers update their list only every few hours; WiseTV now fills in the rest
 - Catch-up and live TV are joined: in a show that's still on, jumping ahead as far as live TV switches to the channel
