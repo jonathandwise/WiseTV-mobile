@@ -625,6 +625,14 @@ def run():
     for _ in range(4):                 # to the top: the list may still be scrolled from an earlier step
         sh(f"adb shell input swipe {w // 2} {int(h * 0.35)} {w // 2} {int(h * 0.75)} 200")
         time.sleep(0.4)
+    # The favorites the backup is checked for below are the ones kept here.
+    urllib.request.urlopen(urllib.request.Request(f"{SERVER.replace('10.0.2.2', '127.0.0.1')}/control/no-channels", data=b""), timeout=5)
+    m = mark()
+    tap("Update playlist and TV guide now", scroll=True)
+    check("a provider that suddenly sends no channels doesn't erase the ones there are",
+          wait_log(r"sync: the provider sent no channels, keeping the ones from before", 60, m))
+    check("and the guide still updates", wait_log(r"epg done", 90, m))
+    urllib.request.urlopen(urllib.request.Request(f"{SERVER.replace('10.0.2.2', '127.0.0.1')}/control/channels", data=b""), timeout=5)
     m = mark()
     tap("Back up and restore", scroll=True)
     check("back up and restore opens", wait_log(r"screen Backup", 10, m))

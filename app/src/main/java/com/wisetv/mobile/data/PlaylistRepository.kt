@@ -143,6 +143,8 @@ class PlaylistRepository(
         progress("Loading channels…")
         val liveCats = api.categories("get_live_categories")
         val catNames = liveCats.associate { it.id to it.name }
+        // No group names this time (the provider had a hiccup): keep the ones from before, and which are hidden.
+        val oldGroups = if (liveCats.isEmpty()) db.groups().allBlocking(pl.id, GroupKind.LIVE).map { it.name } else emptyList()
         val builder = ChannelListBuilder(db.channels().allFor(pl.id))
         val ext = settings.liveFormat
         api.streamArray("get_live_streams") { m ->
@@ -154,7 +156,7 @@ class PlaylistRepository(
                     name = (m["name"] ?: "Channel $sid").trim(),
                     number = m["num"]?.toDoubleOrNull()?.toInt() ?: 0,
                     logo = m["stream_icon"]?.trim()?.takeIf { it.isNotEmpty() },
-                    groupName = catNames[m["category_id"]] ?: "Uncategorized",
+                    groupName = catNames[m["category_id"]] ?: (if (liveCats.isEmpty()) builder.oldGroup(sid) else null) ?: "Uncategorized",
                     epgId = m["epg_channel_id"]?.trim()?.lowercase().orEmpty(),
                     url = api.liveUrl(sid, ext),
                     userAgent = pl.userAgent.ifBlank { null },
@@ -163,8 +165,9 @@ class PlaylistRepository(
                 ),
             )
         }
-        val groupOrder = (liveCats.map { it.name } + builder.groupNames()).distinct().filter { it in builder.groupNames() }
-        replaceChannels(pl.id, builder.build(), groupOrder)
+        val groupOrder = (liveCats.map { it.name } + oldGroups + builder.groupNames()).distinct().filter { it in builder.groupNames() }
+        if (builder.lostEverything) L.i("sync: the provider sent no channels, keeping the ones from before playlist=${pl.id}")
+        else replaceChannels(pl.id, builder.build(), groupOrder)
 
         val gen = System.currentTimeMillis()
         var vodOk = false
@@ -195,7 +198,8 @@ class PlaylistRepository(
                 }
             }
             if (batch.isNotEmpty()) db.vod().insertAllBlocking(batch)
-            replaceGroups(pl.id, GroupKind.MOVIE, categoriesWithFallback(vodCats, used))
+            // (With no movies at all, the categories stay: which ones are hidden would be forgotten otherwise.)
+            if (used.isNotEmpty()) replaceGroups(pl.id, GroupKind.MOVIE, categoriesWithFallback(vodCats, used))
 
             progress("Loading series…")
             val seriesCats = api.categories("get_series_categories")
@@ -224,7 +228,7 @@ class PlaylistRepository(
                 }
             }
             if (sBatch.isNotEmpty()) db.series().insertAllBlocking(sBatch)
-            replaceGroups(pl.id, GroupKind.SERIES, categoriesWithFallback(seriesCats, sUsed))
+            if (sUsed.isNotEmpty()) replaceGroups(pl.id, GroupKind.SERIES, categoriesWithFallback(seriesCats, sUsed))
             vodOk = true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -301,7 +305,7 @@ class PlaylistRepository(
             throw IOException("No channels were found in this playlist.")
         }
         db.playlists().setM3uEpg(pl.id, headerEpg)
-        replaceChannels(pl.id, builder.build(), builder.groupNames().toList())
+        if (!builder.lostEverything) replaceChannels(pl.id, builder.build(), builder.groupNames().toList())
         replaceGroups(pl.id, GroupKind.MOVIE, vodGroups.map { XtreamApi.Category(it, it) })
         db.playlists().setVodGen(pl.id, gen)
         db.vod().deleteOtherGens(pl.id, gen)
@@ -360,12 +364,20 @@ class PlaylistRepository(
     }
 
     /** Builds the channel list while keeping ids, favourites and hidden flags from the previous sync. */
-    private class ChannelListBuilder(existing: List<ChannelEntity>) {
+    internal class ChannelListBuilder(existing: List<ChannelEntity>) {
         private val old = existing.associateBy { it.streamKey }
         private val usedIds = HashSet<Long>()
         private val list = ArrayList<ChannelEntity>()
         private val groups = LinkedHashSet<String>()
         val size get() = list.size
+
+        /**
+         * There were channels, and now there isn't one: a provider having trouble, not a provider without
+         * channels. Replacing them would lose the favorites, hidden channels and hidden groups for good.
+         */
+        val lostEverything get() = list.isEmpty() && old.isNotEmpty()
+
+        fun oldGroup(streamKey: String): String? = old[streamKey]?.groupName
 
         fun add(c: ChannelEntity) {
             val prev = old[c.streamKey]

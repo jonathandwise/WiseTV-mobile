@@ -29,7 +29,7 @@ SHOW_MINUTES = 60
 
 live_lock = threading.Lock()
 live_active = 0
-state = {"pin_polls": 0, "update_on": False}
+state = {"pin_polls": 0, "update_on": False, "no_channels": False}
 
 # How the pretend provider answers catch-up requests, set by the test with /test/catchup?...:
 #   length=1   the stream says how long it is and can be read from any byte (Range), as some providers do
@@ -253,6 +253,8 @@ def api(q, host):
                           "max_connections": "1", "active_cons": str(live_active)},
             "server_info": {"timezone": "America/New_York", "url": host.split(":")[0], "port": host.split(":")[-1]},
         }
+    if state["no_channels"] and action in ("get_live_categories", "get_live_streams"):
+        return []
     if action == "get_live_categories":
         return [{"category_id": c, "category_name": n, "parent_id": 0} for c, n in CATS]
     if action == "get_live_streams":
@@ -310,6 +312,10 @@ class Handler(BaseHTTPRequestHandler):
             state["pin_polls"] = 0
             log("plex.tv pin requested")
             return self.send_bytes(json.dumps({"id": 42, "code": "WTV4"}).encode(), code=201)
+        if u.path in ("/control/no-channels", "/control/channels"):
+            # A provider having trouble: the login works, but the channel and group lists are empty.
+            state["no_channels"] = u.path == "/control/no-channels"
+            return self.send_bytes(b"ok", "text/plain")
         if u.path == "/control/update-on":
             state["update_on"] = True
             log("control: update published")
